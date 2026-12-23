@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "open_brush_importer"
+version = "0.1.0"
+name = "Open Brush Importer"
+tagline = "Import Open Brush sketches (.tilt) as Grease Pencil"
+maintainer = "Icosa Foundation"
+type = "add-on"
+website = "https://docs.openbrush.app/"
+tags = ["Import-Export", "Grease Pencil"]
+blender_version_min = "4.5.0"
+
+# shared/tilt.py is Apache-2.0, everything else is MIT
+license = ["SPDX:MIT", "SPDX:Apache-2.0"]
+copyright = ["2025 Icosa Foundation", "2016 Google Inc."]
+
+[permissions]
+files = "Read .tilt files"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "/.git/", "/.gitignore", "/*.zip", "/tests/", "/tools/"]

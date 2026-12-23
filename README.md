@@ -1,6 +1,6 @@
 # Open Brush Importer for Blender
 
-Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender as Grease Pencil.
+Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender, as Grease Pencil or as meshes.
 
 ## Install
 
@@ -14,19 +14,46 @@ Needs Blender 4.5 or later.
 
 **File > Import > Open Brush (.tilt)**
 
-Each sketch becomes one Grease Pencil object, at life size, with a Grease Pencil layer for each Open Brush
-layer. Hidden layers stay hidden.
+Sketches are imported at life size. Hidden layers stay hidden. Choose what to make under **Import As**:
 
-Strokes look like plain colored lines unless you render with the
-[Open Brush Render Engine](https://github.com/n1ckfg/open_brush_blender) add-on, which draws them with the
-real brushes. If it's enabled, the import options can switch the scene to it.
+### Grease Pencil
+
+One Grease Pencil object, with a Grease Pencil layer for each Open Brush layer. Use this to edit strokes, or to
+render with the [Open Brush Render Engine](https://github.com/n1ckfg/open_brush_blender) add-on, which draws
+them with the real brushes. If it's enabled, the import options can switch the scene to it. In other render
+engines, strokes look like plain colored lines.
+
+### Mesh
+
+The real shape of each brush, for Eevee and Cycles. This also needs the Open Brush Render Engine add-on to be
+enabled, because it makes the shapes, but not its GPU support.
+
+You get a collection for each layer, holding one mesh and material for each brush. Move the whole sketch with
+the empty they are parented to. Materials only show stroke colors so far, so brushes that rely on textures or
+transparency look solid.
+
+Big sketches are slow: one with 99,000 strokes took two minutes and made 20 million vertices.
+
+For writing shaders, meshes have these attributes. Positions, distances and directions in them are in Blender's
+axes and in meters.
+
+| Attribute | Contents |
+|---|---|
+| `Col` | Stroke color and opacity |
+| `UVMap` | Texture coordinates |
+| `texcoord0`, `texcoord1`, `texcoord2` | Other values the brush gives its shader in Open Brush, where it has any |
+| `normal_data` | The same, for brushes that keep something else in place of normals |
+| `tangent` | Tangents, where the brush has them |
 
 ## What isn't imported
 
 - Models, images, videos, text, lights, cameras and environments
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.
 - Layer positions as editable settings. They are applied to the strokes.
-- The look of brushes the render engine add-on doesn't have. They use its default brush.
+- The look of brushes the render engine add-on doesn't have. Meshes use a flat ribbon for these, except
+  for the Quill brushes, which this add-on makes itself.
+- In meshes, the back of double-sided strokes, as Blender shows both sides of the front. DoubleFlat's back
+  is a different color in Open Brush.
 
 ## Development
 
@@ -35,7 +62,7 @@ real brushes. If it's enabled, the import options can switch the scene to it.
 [open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools). Edit them there, commit,
 then run `python tools/sync_shared.py`. Use `--check` to see if they are out of date.
 
-Run the tests with:
+Run the tests with this. The mesh ones need a copy of `open_brush_blender` next to this repo.
 
 ```
 blender -b --factory-startup --python-exit-code 1 -P tests/test_import.py

@@ -9,18 +9,29 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import bpy
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location(
-    "open_brush_importer", ROOT / "__init__.py", submodule_search_locations=[str(ROOT)])
-addon = importlib.util.module_from_spec(spec)
-sys.modules["open_brush_importer"] = addon
-spec.loader.exec_module(addon)
+
+def load_addon(name, folder):
+    spec = importlib.util.spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+addon = load_addon("open_brush_importer", ROOT)
+ENGINE = ROOT.parent / "open_brush_blender"  # https://github.com/n1ckfg/open_brush_blender
 
 INK = "f5c336cf-5108-4b40-ade9-c687504385ab"     # width changes with pressure
+RIBBON = "c4f8b3e2-9d1a-5e7f-4c3b-8a6d2f9e1c7b"  # A Quill brush
+OIL_PAINT = "f72ec0e7-a844-4e38-82e3-140c44772699"
+UNKNOWN = "00000000-0000-0000-0000-000000000001"
 PETAL = "e0abbc80-0f80-e854-4970-8924a0863dcc"   # width doesn't
 R = math.sqrt(0.5)
 IDENTITY = (0, 0, 0, 1)
@@ -48,7 +59,7 @@ def stroke(brush, points, color=(1, 0, 0, 1), size=1.0, scale=None, layer=None, 
 
 
 def write_tilt(path, strokes, layers=None):
-    metadata = {"BrushIndex": [INK, PETAL], "EnvironmentPreset": INK}
+    metadata = {"BrushIndex": [INK, PETAL, RIBBON, OIL_PAINT, UNKNOWN], "EnvironmentPreset": INK}
     if layers is not None:
         metadata["Layers"] = layers
     with open(path, "wb") as f:
@@ -62,7 +73,7 @@ def line(orientation=IDENTITY, count=3):
     return [((i, 2, 3), orientation, 0.5) for i in range(count)]
 
 
-class ImportTest(unittest.TestCase):
+class ImportTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         addon.register()
@@ -76,18 +87,20 @@ class ImportTest(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.path = str(Path(self.dir.name) / "My Sketch.tilt")
 
-    def load(self, *args, **kwargs):
+    def load(self, *args, import_as='GREASE_PENCIL', **kwargs):
         write_tilt(self.path, *args, **kwargs)
-        self.assertEqual(bpy.ops.import_scene.tilt(filepath=self.path), {'FINISHED'})
+        self.assertEqual(bpy.ops.import_scene.tilt(filepath=self.path, import_as=import_as), {'FINISHED'})
         return bpy.context.object
-
-    def drawing(self, ob, layer=0):
-        return ob.data.layers[layer].frames[0].drawing
 
     def assertVector(self, actual, expected):
         self.assertEqual(len(actual), len(expected))
         for a, e in zip(actual, expected):
             self.assertAlmostEqual(a, e, places=5)
+
+
+class GreasePencilImportTest(ImportTestCase):
+    def drawing(self, ob, layer=0):
+        return ob.data.layers[layer].frames[0].drawing
 
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
@@ -161,8 +174,97 @@ class ImportTest(unittest.TestCase):
                 bpy.ops.import_scene.tilt(filepath=self.path)
         self.assertEqual((len(bpy.data.objects), len(bpy.data.materials)), before)
 
+    def test_mesh_needs_render_engine(self):
+        write_tilt(self.path, [stroke(0, line())])
+        with self.assertRaisesRegex(RuntimeError, "Open Brush Render Engine"):
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH')
+
+
+@unittest.skipUnless(ENGINE.exists(), f"Needs the Open Brush Render Engine add-on in {ENGINE}")
+class MeshImportTest(ImportTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.engine = load_addon("open_brush_blender", ENGINE)
+        cls.engine.register()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.engine.unregister()
+        super().tearDownClass()
+
+    def load_meshes(self, *args, **kwargs):
+        root = self.load(*args, import_as='MESH', **kwargs)
+        self.assertEqual(root.type, 'EMPTY')
+        return root, {ob.name.partition('.')[0]: ob for ob in root.children}
+
+    def test_quill_ribbon(self):
+        _, meshes = self.load_meshes([stroke(2, line((0, R, 0, R)), size=2, color=(0, 1, 0, 0.5))])
+        mesh = meshes["QuillRibbon"].data
+        # 2 units wide at half pressure, running along X with its edges in Y
+        self.assertEqual((len(mesh.vertices), mesh.materials[0].name), (6, "OpenBrush_QuillRibbon"))
+        self.assertVector(mesh.vertices[0].co, (0, 0.35, 0.2))
+        self.assertVector(mesh.vertices[5].co, (0.2, 0.25, 0.2))
+        self.assertVector(mesh.color_attributes["Col"].data[0].color, (0, 1, 0, 0.5))
+
+    def test_quill_faces_match_normals(self):
+        # Pointing along the stroke, so the ribbon lies flat
+        _, meshes = self.load_meshes([stroke(2, line((0, R, 0, R)))])
+        mesh = meshes["QuillRibbon"].data
+        self.assertEqual(len(mesh.polygons), 4)
+        for face in mesh.polygons:
+            self.assertVector(face.normal, (0, 0, 1))
+            self.assertVector(mesh.corner_normals[face.loop_start].vector, (0, 0, 1))
+
+    def test_layers(self):
+        root, _ = self.load_meshes(
+            [stroke(2, line(), layer=0), stroke(2, line(), layer=1)],
+            layers=[{"Name": "Base", "Visible": True}, {
+                "Name": "Moved", "Visible": False, "Transform": [[0, 10, 0], [0, R, 0, R], 2]}])
+        collections = root.users_collection[0].children
+        self.assertEqual([c.hide_render for c in collections], [False, True])
+        moved = np.array([v.co for v in collections[1].objects[0].data.vertices])
+        self.assertVector(moved.mean(0), (0.6, -0.2, 1.4))
+
+    def test_double_sided_brush_has_one_set_of_faces(self):
+        points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]
+        _, meshes = self.load_meshes([stroke(3, points)])
+        mesh = meshes["OilPaint"].data
+        self.assertGreater(len(mesh.polygons), 0)
+        faces = [tuple(sorted(tuple(round(x, 5) for x in mesh.vertices[v].co) for v in f.vertices)) for f in mesh.polygons]
+        self.assertEqual(len(faces), len(set(faces)))
+        self.assertEqual(len(mesh.uv_layers), 1)
+
+    def test_point_colors(self):
+        points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(8)]
+        colors = (1, [(255, 0, 0, 255)] * 4 + [(0, 0, 255, 255)] * 4)
+        _, meshes = self.load_meshes([stroke(3, points, colors=colors)])
+        mesh = meshes["OilPaint"].data
+        for vertex, color in zip(mesh.vertices, mesh.color_attributes["Col"].data):
+            # The color changes between points 3 and 4
+            if abs(vertex.co.x - 0.175) > 0.02:
+                self.assertVector(color.color[:3], (1, 0, 0) if vertex.co.x < 0.175 else (0, 0, 1))
+
+    def test_stroke_that_cannot_be_drawn_is_skipped(self):
+        points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]
+        write_tilt(self.path, [stroke(3, points), stroke(3, points)])
+        pointer = sys.modules["open_brush_blender.openbrush.canvas"].Pointer
+        with mock.patch.object(pointer, "RecreateLineFromMemory", autospec=True,
+                               side_effect=[ZeroDivisionError(), mock.DEFAULT]) as patched:
+            patched.return_value = None
+            result = addon.import_tilt(bpy.context, self.path, as_mesh=True)
+        self.assertEqual((result.stroke_count, result.skipped_count), (0, 2))
+
+    def test_unknown_brush_uses_a_substitute(self):
+        points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]
+        write_tilt(self.path, [stroke(4, points), stroke(0, points)])
+        result = addon.import_tilt(bpy.context, self.path, as_mesh=True)
+        self.assertEqual((result.stroke_count, result.skipped_count, result.substitute_count), (2, 0, 1))
+
 
 if __name__ == "__main__":
-    result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromTestCase(ImportTest))
+    loader = unittest.defaultTestLoader
+    result = unittest.TextTestRunner(verbosity=1).run(unittest.TestSuite(
+        loader.loadTestsFromTestCase(case) for case in (GreasePencilImportTest, MeshImportTest)))
     if not result.wasSuccessful():
         raise SystemExit(1)

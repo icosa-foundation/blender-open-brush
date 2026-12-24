@@ -1,9 +1,9 @@
 schema_version = "1.0.0"
 
 id = "open_brush_importer"
-version = "0.4.0"
+version = "0.5.0"
 name = "Open Brush Importer"
-tagline = "Import Open Brush sketches (.tilt)"
+tagline = "Import Open Brush sketches (.tilt and glTF)"
 maintainer = "Icosa Foundation"
 type = "add-on"
 website = "https://docs.openbrush.app/"
@@ -15,7 +15,7 @@ license = ["SPDX:MIT", "SPDX:Apache-2.0"]
 copyright = ["2025 Icosa Foundation", "2016 Google Inc."]
 
 [permissions]
-files = "Read .tilt files"
+files = "Read sketches"
 
 [build]
 paths_exclude_pattern = ["__pycache__/", "/.git/", "/.gitignore", "/*.zip", "/tests/", "/tools/"]

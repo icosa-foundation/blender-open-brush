@@ -4,10 +4,11 @@ import struct
 import zipfile
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
+from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
 from .importer import MeshesUnavailable, import_tilt
 from .shared.open_brush_materials.glow import add_glow
 from .shared.tilt import BadTilt
@@ -88,6 +89,8 @@ def _menu_import(self, context):
 
 
 def register():
+    bpy.utils.register_class(OpenBrushGltfSettings)
+    bpy.types.WindowManager.open_brush_gltf = PointerProperty(type=OpenBrushGltfSettings)
     bpy.utils.register_class(IMPORT_SCENE_OT_tilt)
     bpy.types.TOPBAR_MT_file_import.append(_menu_import)
 
@@ -95,3 +98,5 @@ def register():
 def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(_menu_import)
     bpy.utils.unregister_class(IMPORT_SCENE_OT_tilt)
+    del bpy.types.WindowManager.open_brush_gltf
+    bpy.utils.unregister_class(OpenBrushGltfSettings)

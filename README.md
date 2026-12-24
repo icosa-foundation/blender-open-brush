@@ -1,6 +1,7 @@
 # Open Brush Importer for Blender
 
 Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender, as Grease Pencil or as meshes.
+Sketches exported as glTF get their real brush materials too.
 
 ## Install
 
@@ -54,7 +55,23 @@ axes and in meters.
 | `normal_data` | The same, for brushes that keep something else in place of normals |
 | `tangent` | Tangents, where the brush has them |
 
+## glTF
+
+Import `.glb` and `.gltf` files as usual, with **File > Import > glTF 2.0**. Brushes are recognized and get the same
+materials as in Mesh, above. The Open Brush Render Engine add-on isn't needed. The import options have an Open Brush
+section where you can turn this off, or turn on Glow.
+
+Import the `.tilt` file instead if you have it, or export with Open Brush's older `glb` format rather than `newglb`.
+Newer exports leave out some of what brushes need:
+
+- Electricity and WaveformParticles don't move, and Electricity is drawn once instead of three times.
+- Particles aren't turned as they were painted, because their angles are missing.
+
+glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Blender doesn't support them.
+
 ## What isn't imported
+
+This is about `.tilt` files.
 
 - Models, images, videos, text, lights, cameras and environments
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.
@@ -72,10 +89,11 @@ axes and in meters.
 [blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). Edit them there, commit,
 then run `python tools/sync_shared.py`. Use `--check` to see if they are out of date.
 
-Run the tests with this. The mesh ones need a copy of `open_brush_blender` next to this repo.
+Run the tests with these. The mesh ones need a copy of `open_brush_blender` next to this repo.
 
 ```
 blender -b --factory-startup --python-exit-code 1 -P tests/test_import.py
+blender -b --factory-startup --python-exit-code 1 -P tests/test_gltf.py
 ```
 
 ## License

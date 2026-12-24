@@ -9,6 +9,7 @@ from bpy_extras.io_utils import ImportHelper
 
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .importer import MeshesUnavailable, import_tilt
+from .shared.open_brush_materials.glow import add_glow
 from .shared.tilt import BadTilt
 
 
@@ -29,6 +30,12 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         ],
         default='GREASE_PENCIL',
     )
+    use_glow: BoolProperty(
+        name="Glow",
+        description="Make bright brushes glow, by adding a Glare node to this scene's compositing. "
+                    "This affects everything in the scene",
+        default=False,
+    )
     use_render_engine: BoolProperty(
         name="Use Open Brush Render Engine",
         description="Set this scene to render with the Open Brush Render Engine add-on",
@@ -42,8 +49,10 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             row = self.layout.row()
             row.enabled = available
             row.prop(self, "use_render_engine")
-        elif not available:
-            self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
+        else:
+            self.layout.prop(self, "use_glow")
+            if not available:
+                self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
     def execute(self, context):
         try:
@@ -62,6 +71,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             context.view_layer.objects.active = result.object
         if self.import_as == 'GREASE_PENCIL' and self.use_render_engine and find_render_engine_package():
             context.scene.render.engine = RENDER_ENGINE
+        if self.import_as == 'MESH' and self.use_glow:
+            add_glow(context.scene)
 
         message = f"Imported {result.stroke_count} strokes"
         if result.skipped_count:

@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "open_brush_importer"
-version = "0.3.0"
+version = "0.4.0"
 name = "Open Brush Importer"
 tagline = "Import Open Brush sketches (.tilt)"
 maintainer = "Icosa Foundation"

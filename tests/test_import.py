@@ -266,6 +266,15 @@ class MeshImportTest(ImportTestCase):
         self.assertEqual(meshes["Electricity"].modifiers[0].node_group.name, "OpenBrush_Electricity")
         self.assertEqual(meshes["Unknown"].data.materials[0].name, "OpenBrush_Flat")
 
+    def test_glow_is_optional(self):
+        def glares():
+            tree = getattr(bpy.context.scene, 'compositing_node_group', None) or getattr(bpy.context.scene, 'node_tree', None)
+            return [n for n in tree.nodes if n.bl_idname == 'CompositorNodeGlare'] if tree else []
+        write_tilt(self.path, [stroke(2, line())])
+        for glow, count in ((False, 0), (True, 1), (True, 1)):
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_glow=glow)
+            self.assertEqual(len(glares()), count)
+
     def test_unknown_brush_uses_a_substitute(self):
         points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]
         write_tilt(self.path, [stroke(4, points), stroke(0, points)])

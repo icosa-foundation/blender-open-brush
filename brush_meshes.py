@@ -10,8 +10,8 @@ import bpy
 import numpy as np
 
 from . import quill_brushes
-from .shared.brush_mappings import get_brush_mapping
 from .shared.brush_sizes import UNITS_TO_METERS
+from .shared.open_brush_materials.build import apply_brush
 
 RENDER_ENGINE = 'OPENBRUSH'
 COLOR_ATTR = "Col"
@@ -216,30 +216,6 @@ class _MeshBuilder:
         return mesh
 
 
-def _get_or_create_material(brush_name, guid) -> bpy.types.Material:
-    """A plain material showing the stroke colors, glowing if the brush ignores lights in Open Brush."""
-    name = f"OpenBrush_{brush_name}"
-    mat = bpy.data.materials.get(name)
-    if mat is not None:
-        return mat
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    bsdf = next(node for node in nodes if node.type == 'BSDF_PRINCIPLED')
-    color = nodes.new('ShaderNodeVertexColor')
-    color.layer_name = COLOR_ATTR
-    color.location = (bsdf.location.x - 250, bsdf.location.y)
-    mapping = get_brush_mapping(guid)
-    if guid not in quill_brushes.NAMES and (mapping.is_lit or mapping.name == "Default"):
-        links.new(color.outputs['Color'], bsdf.inputs['Base Color'])
-    else:
-        bsdf.inputs['Base Color'].default_value = (0, 0, 0, 1)
-        bsdf.inputs['Specular IOR Level'].default_value = 0
-        links.new(color.outputs['Color'], bsdf.inputs['Emission Color'])
-        bsdf.inputs['Emission Strength'].default_value = max(1.0, mapping.emission_strength)
-    return mat
-
-
 def _describe(library, guid):
     """Returns (brush to draw with or None for a Quill brush, name, whether it's a substitute)."""
     if guid in quill_brushes.NAMES:
@@ -292,8 +268,9 @@ def create_meshes(context, name, layers, library):
             if not builder.vertex_count:
                 continue
             mesh = builder.create_mesh(brush_name)
-            mesh.materials.append(_get_or_create_material(brush_name, guid))
             ob = bpy.data.objects.new(brush_name, mesh)
+            if not apply_brush(ob, guid):
+                apply_brush(ob, FALLBACK_BRUSH)
             ob.parent = root
             layer_collection.objects.link(ob)
     return root, empty_count, substitute_count

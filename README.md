@@ -29,12 +29,19 @@ The real shape of each brush, for Eevee and Cycles. This also needs the Open Bru
 enabled, because it makes the shapes, but not its GPU support.
 
 You get a collection for each layer, holding one mesh and material for each brush. Move the whole sketch with
-the empty they are parented to. Materials only show stroke colors so far, so brushes that rely on textures or
-transparency look solid.
+the empty they are parented to.
+
+Materials are Open Brush's own shaders, turned into Blender nodes by
+[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). For the closest match:
+
+- Set the view transform to **Standard** (Render Properties > Color Management).
+- Look through the scene's camera. Particles turn to face it.
+- Play the timeline to see brushes move.
+- Add a Glare node in the compositor to make glowing brushes spread light.
 
 Big sketches are slow: one with 99,000 strokes took two minutes and made 20 million vertices.
 
-For writing shaders, meshes have these attributes. Positions, distances and directions in them are in Blender's
+For writing your own shaders, meshes have these attributes. Positions, distances and directions in them are in Blender's
 axes and in meters.
 
 | Attribute | Contents |
@@ -58,8 +65,9 @@ axes and in meters.
 ## Development
 
 `shared/` holds copies of files from
-[openbrush-blender-connector](https://github.com/icosa-foundation/openbrush-blender-connector) and
-[open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools). Edit them there, commit,
+[openbrush-blender-connector](https://github.com/icosa-foundation/openbrush-blender-connector),
+[open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools) and
+[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). Edit them there, commit,
 then run `python tools/sync_shared.py`. Use `--check` to see if they are out of date.
 
 Run the tests with this. The mesh ones need a copy of `open_brush_blender` next to this repo.
@@ -70,4 +78,5 @@ blender -b --factory-startup --python-exit-code 1 -P tests/test_import.py
 
 ## License
 
-MIT, except `shared/tilt.py`, which is Apache 2.0 (see `shared/LICENSE-tilt.txt`).
+MIT, except `shared/tilt.py` and `shared/open_brush_materials/`, which are Apache 2.0 (see `shared/LICENSE-tilt.txt`
+and `shared/open_brush_materials/LICENSE`).

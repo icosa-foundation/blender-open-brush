@@ -32,6 +32,7 @@ INK = "f5c336cf-5108-4b40-ade9-c687504385ab"     # width changes with pressure
 RIBBON = "c4f8b3e2-9d1a-5e7f-4c3b-8a6d2f9e1c7b"  # A Quill brush
 OIL_PAINT = "f72ec0e7-a844-4e38-82e3-140c44772699"
 UNKNOWN = "00000000-0000-0000-0000-000000000001"
+ELECTRICITY = "f6e85de3-6dcc-4e7f-87fd-cee8c3d25d51"
 PETAL = "e0abbc80-0f80-e854-4970-8924a0863dcc"   # width doesn't
 R = math.sqrt(0.5)
 IDENTITY = (0, 0, 0, 1)
@@ -59,7 +60,7 @@ def stroke(brush, points, color=(1, 0, 0, 1), size=1.0, scale=None, layer=None, 
 
 
 def write_tilt(path, strokes, layers=None):
-    metadata = {"BrushIndex": [INK, PETAL, RIBBON, OIL_PAINT, UNKNOWN], "EnvironmentPreset": INK}
+    metadata = {"BrushIndex": [INK, PETAL, RIBBON, OIL_PAINT, UNKNOWN, ELECTRICITY], "EnvironmentPreset": INK}
     if layers is not None:
         metadata["Layers"] = layers
     with open(path, "wb") as f:
@@ -254,6 +255,16 @@ class MeshImportTest(ImportTestCase):
             patched.return_value = None
             result = addon.import_tilt(bpy.context, self.path, as_mesh=True)
         self.assertEqual((result.stroke_count, result.skipped_count), (0, 2))
+
+    def test_materials(self):
+        points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]
+        _, meshes = self.load_meshes([stroke(3, points), stroke(5, points), stroke(4, points)])
+        images = [n.image.name for n in meshes["OilPaint"].data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE']
+        self.assertTrue(images and all("OilPaint" in name for name in images))
+        self.assertFalse(meshes["OilPaint"].modifiers)
+        # Electricity moves, so it needs Geometry Nodes too
+        self.assertEqual(meshes["Electricity"].modifiers[0].node_group.name, "OpenBrush_Electricity")
+        self.assertEqual(meshes["Unknown"].data.materials[0].name, "OpenBrush_Flat")
 
     def test_unknown_brush_uses_a_substitute(self):
         points = [((i * 0.5, 0, 0), (0, R, 0, R), 1) for i in range(10)]

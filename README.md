@@ -21,6 +21,12 @@ render dimensions. For a square thumbnail, use a square render to compare framin
 save the lens here, so the camera uses its default 80° vertical field of view. Adjust the camera lens
 if the sketch was saved with a different setting.
 
+**Stroke Playback** is off by default. Select **Fit Frame Range** to draw over the current timeline,
+or **Recorded Timing** to preserve pauses at the scene frame rate. Playback starts with the earliest
+timestamp across all layers. Scrub the timeline or press Space. Disable the Open Brush Playback
+modifier to see the full sketch. Points without timing appear immediately. Mesh vertices use the
+nearest stroke point's time, so wide or intersecting strokes can reveal out of order.
+
 **Camera Paths** adds an animated camera for each recorded path in either mode. The first path
 becomes active, even if you also import the thumbnail. Play from the scene start, or select a
 different camera and make it active. Position, rotation and lens are sampled into keyframes.

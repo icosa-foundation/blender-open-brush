@@ -407,6 +407,31 @@ class MeshImportTest(ImportTestCase):
         bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_camera=True)
         self.assertEqual(scene.camera, camera)
 
+    def test_stroke_playback(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, 'frame_end', scene.frame_end)
+        self.addCleanup(scene.frame_set, scene.frame_current)
+        scene.frame_end = scene.frame_start + 10
+        write_tilt(self.path, [stroke(2, line((0, R, 0, R), count=11))])
+        for mode in ('GREASE_PENCIL', 'MESH'):
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, playback='FIT')
+            root = bpy.context.object
+            ob = root if mode == 'GREASE_PENCIL' else root.children[0]
+            counts = []
+            for offset in (0, 5, 10):
+                scene.frame_set(scene.frame_start + offset)
+                data = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+                if mode == 'MESH':
+                    counts.append(len(data.polygons))
+                else:
+                    drawing = data.layers[0].current_frame().drawing
+                    counts.append(sum(len(s.points) for s in drawing.strokes))
+            self.assertEqual(counts, [0, 10, 20] if mode == 'MESH' else [1, 6, 11])
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='GREASE_PENCIL', playback='REALTIME')
+        drawing = bpy.context.object.data.layers[0].frames[0].drawing
+        self.assertEqual(drawing.attributes['open_brush_frame'].data[-1].value,
+                         scene.frame_start + round(scene.render.fps / scene.render.fps_base * 0.1))
+
     def test_custom_lights(self):
         from mathutils import Vector
         scene = bpy.context.scene

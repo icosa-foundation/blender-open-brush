@@ -31,6 +31,15 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         ],
         default='GREASE_PENCIL',
     )
+    playback: EnumProperty(
+        name="Stroke Playback",
+        items=[
+            ('OFF', "Off", "Show the whole drawing"),
+            ('FIT', "Fit Frame Range", "Scale the recorded drawing times to the scene frame range"),
+            ('REALTIME', "Recorded Timing", "Use recorded times and extend the scene end as needed"),
+        ],
+        default='OFF',
+    )
     use_models: BoolProperty(
         name="Models", description="Load referenced models as linked collection instances", default=True,
     )
@@ -91,6 +100,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             if not available:
                 self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
+        self.layout.prop(self, "playback")
         self.layout.prop(self, "use_camera")
         self.layout.prop(self, "use_paths")
         self.layout.prop(self, "use_models")
@@ -104,7 +114,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
                                  use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog,
                                  use_models=self.use_models, use_images=self.use_images,
-                                 use_paths=self.use_paths, use_text=self.use_text, media_library=self.media_library)
+                                 playback=self.playback, use_paths=self.use_paths, use_text=self.use_text, media_library=self.media_library)
         except MeshesUnavailable as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}

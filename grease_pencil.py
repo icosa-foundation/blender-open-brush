@@ -5,6 +5,7 @@ import numpy as np
 
 from .shared.brush_sizes import UNITS_TO_METERS, radii_from_width
 from .shared.grease_pencil_strokes import StrokeData, add_strokes, new_grease_pencil, srgb_to_linear
+from .playback import set_frames
 from .sketch import rotation_matrices
 
 _to_linear = np.vectorize(srgb_to_linear, otypes=[float])
@@ -30,15 +31,20 @@ def _convert_stroke(stroke, layer) -> StrokeData:
     )
 
 
-def create_grease_pencil(context, name, layers) -> bpy.types.Object:
+def create_grease_pencil(context, name, layers, timing=None) -> bpy.types.Object:
     gp = new_grease_pencil(name)
     # Strokes aren't shown before their keyframe
     frame = min(context.scene.frame_start, context.scene.frame_current)
     for layer in layers:
         gp_layer = gp.layers.new(layer.name)
-        add_strokes(gp, gp_layer.frames.new(frame).drawing, [_convert_stroke(s, layer) for s in layer.strokes])
+        drawing = gp_layer.frames.new(frame).drawing
+        add_strokes(gp, drawing, [_convert_stroke(s, layer) for s in layer.strokes])
+        if timing and layer.strokes:
+            set_frames(drawing, np.concatenate([timing.frames(s) for s in layer.strokes]))
         gp_layer.hide = not layer.visible
 
     ob = bpy.data.objects.new(name, gp)
     context.collection.objects.link(ob)
+    if timing:
+        timing.add_modifier(ob)
     return ob

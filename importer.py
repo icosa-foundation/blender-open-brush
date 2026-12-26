@@ -11,6 +11,7 @@ from .grease_pencil import create_grease_pencil
 from .environment import create_world, settings
 from .fog import add_fog
 from .lighting import import_lights
+from .playback import Playback
 from .scene_objects import import_camera
 from .sketch import read_tilt
 from .widgets import Widgets
@@ -30,7 +31,7 @@ class ImportResult:
 
 
 def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
-                use_paths=False, use_models=True, use_images=True, use_text=True, media_library="") -> ImportResult:
+                playback='OFF', use_paths=False, use_models=True, use_images=True, use_text=True, media_library="") -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -42,8 +43,9 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
     layers, skipped, metadata = read_tilt(filepath)
     count = sum(len(layer.strokes) for layer in layers)
     name = os.path.splitext(os.path.basename(filepath))[0]
+    timing = Playback(context.scene, layers, playback) if playback != 'OFF' else None
     if as_mesh:
-        root, empty, substitutes = create_meshes(context, name, layers, library)
+        root, empty, substitutes = create_meshes(context, name, layers, library, timing)
         lights, environment = settings(metadata)
         if use_lights:
             import_lights(root, lights, metadata.get('LightIndex'), layers)
@@ -52,7 +54,7 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
             add_fog(context, environment)
         result = ImportResult(root, count - empty, skipped + empty, substitute_count=substitutes)
     else:
-        result = ImportResult(create_grease_pencil(context, name, layers), count, skipped)
+        result = ImportResult(create_grease_pencil(context, name, layers, timing), count, skipped)
     widgets = Widgets(context, result.object, layers, filepath, media_library)
     if use_models:
         widgets.models(metadata.get('ModelIndex'))

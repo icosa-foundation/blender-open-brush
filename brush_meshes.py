@@ -10,6 +10,7 @@ import bpy
 import numpy as np
 
 from . import quill_brushes
+from .playback import set_frames
 from .shared.brush_sizes import UNITS_TO_METERS
 from .shared.open_brush_materials.build import apply_brush
 
@@ -94,7 +95,9 @@ def _to_linear(srgb) -> np.ndarray:
 class _MeshBuilder:
     """Collects the strokes made with one brush on one layer."""
 
-    def __init__(self, layer):
+    def __init__(self, layer, timing):
+        self.timing = timing
+        self.frames = []
         self.layer = layer
         self.vertex_count = 0
         self.stroke_count = 0
@@ -137,9 +140,13 @@ class _MeshBuilder:
 
     def add_quill(self, stroke):
         vertices, normals, triangles, uvs, colors = quill_brushes.build(stroke)
+        if self.timing:
+            self.frames.append(np.repeat(self.timing.frames(stroke), len(vertices) // len(stroke.positions)))
         self._add(vertices, triangles, colors, uvs, self._direction(normals), {})
 
     def add_mesh_data(self, mesh, stroke):
+        if self.timing:
+            self.frames.append(self.timing.mesh_frames(stroke, mesh.vertices))
         count = mesh.num_verts
         layout = mesh.layout
         colors = np.ones((count, 4)) if mesh.colors is None else np.array(mesh.colors, dtype=float) / 255
@@ -200,6 +207,8 @@ class _MeshBuilder:
         mesh.polygons.add(len(triangles))
         mesh.polygons.foreach_set("loop_start", np.arange(0, triangles.size, 3, dtype=np.int32))
         mesh.update(calc_edges=True)
+        if self.timing:
+            set_frames(mesh, np.concatenate(self.frames)[used])
 
         uvs = np.concatenate(self.uvs)[used][triangles.ravel()]
         mesh.uv_layers.new(name="UVMap").data.foreach_set("uv", uvs.astype(np.float32).ravel())
@@ -226,7 +235,7 @@ def _describe(library, guid):
     return library.find(FALLBACK_BRUSH), "Unknown", True
 
 
-def create_meshes(context, name, layers, library):
+def create_meshes(context, name, layers, library, timing=None):
     """Creates an empty with a mesh for each brush on each layer, in a collection for each layer.
 
     Returns (the empty, number of strokes that made nothing visible, number drawn with a substitute brush).
@@ -240,7 +249,7 @@ def create_meshes(context, name, layers, library):
             builders = {}
             for stroke in layer.strokes:
                 brush, brush_name, substitute = _describe(library, stroke.brush_guid)
-                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer), stroke.brush_guid))
+                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), stroke.brush_guid))
                 if brush is None:
                     builder.add_quill(stroke)
                 else:
@@ -269,6 +278,8 @@ def create_meshes(context, name, layers, library):
                 continue
             mesh = builder.create_mesh(brush_name)
             ob = bpy.data.objects.new(brush_name, mesh)
+            if timing:
+                timing.add_modifier(ob)
             if not apply_brush(ob, guid):
                 apply_brush(ob, FALLBACK_BRUSH)
             ob.parent = root

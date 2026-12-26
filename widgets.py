@@ -1,0 +1,157 @@
+"""Place widgets on their saved layers and share source data within an import."""
+
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+from .scene_objects import transform
+from .shared.brush_sizes import UNITS_TO_METERS
+
+_SWAP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+def _find(folder, name):
+    """Resolve only files inside the selected library, including after symlinks."""
+    if not isinstance(name, str) or not name:
+        return None
+    try:
+        path = Path(name.replace('\\', '/'))
+        if path.is_absolute() or '..' in path.parts:
+            return None
+        if path.parts[:1] == ('Media Library',):
+            path = Path(*path.parts[1:])
+        if path.parts[:1] == (folder.name,):
+            path = Path(*path.parts[1:])
+        source = (folder / path).resolve()
+        if source.is_relative_to(folder.resolve()) and source.is_file():
+            return source
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+def _model(context, path):
+    """Run Blender's native import once, keeping the source collection out of the scene."""
+    operators = {
+        '.glb': bpy.ops.import_scene.gltf, '.gltf': bpy.ops.import_scene.gltf,
+        '.obj': bpy.ops.wm.obj_import, '.fbx': bpy.ops.import_scene.fbx,
+        '.stl': bpy.ops.wm.stl_import, '.ply': bpy.ops.wm.ply_import,
+    }
+    op = operators.get(path.suffix.lower())
+    if op is None:
+        return None
+    scene = context.scene
+    camera, active = scene.camera, context.view_layer.objects.active
+    frame, start, end = scene.frame_current, scene.frame_start, scene.frame_end
+    existing = set(bpy.data.objects)
+    collections = set(bpy.data.collections)
+    source = None
+    try:
+        status = op(filepath=str(path))
+        objects = set(bpy.data.objects) - existing
+        if 'FINISHED' in status and objects:
+            source = bpy.data.collections.new(path.stem)
+            for ob in objects:
+                source.objects.link(ob)
+                for collection in ob.users_collection:
+                    if collection != source:
+                        collection.objects.unlink(ob)
+    except (RuntimeError, ValueError, OSError, AttributeError) as exc:
+        print(f"Open Brush: couldn't import {path}: {exc}")
+    finally:
+        if source is None:
+            for ob in set(bpy.data.objects) - existing:
+                bpy.data.objects.remove(ob, do_unlink=True)
+        for collection in set(bpy.data.collections) - collections:
+            if collection != source and not collection.objects:
+                bpy.data.collections.remove(collection)
+        scene.camera = camera
+        scene.frame_start, scene.frame_end = start, end
+        if scene.frame_current != frame:
+            scene.frame_set(frame)
+        context.view_layer.objects.active = active
+    return source
+
+
+def _item(entry, key, i, default=None):
+    values = entry.get(key)
+    return values[i] if isinstance(values, list) and i < len(values) else default
+
+
+class Widgets:
+    def __init__(self, context, root, layers, filepath, directory):
+        self.context, self.root, self.layers = context, root, layers
+        self.cache, self.missing = {}, set()
+        adjacent = Path(filepath).parent.parent / 'Media Library'
+        if directory:
+            self.library = Path(bpy.path.abspath(directory)).expanduser()
+        elif adjacent.is_dir():
+            self.library = adjacent
+        else:
+            self.library = Path.home() / 'Documents/Open Brush/Media Library'
+
+    def place(self, name, data, xf, layer_id):
+        if not isinstance(xf, list) or len(xf) != 3 or not isinstance(xf[2], (int, float)):
+            return None
+        pose = transform([xf[0], xf[1], abs(xf[2])])
+        if pose is None:
+            return None
+        if xf[2] < 0:
+            pose = pose @ Matrix.Scale(-1, 4)
+        collection = self.root.users_collection[0]
+        hidden = False
+        if isinstance(layer_id, int) and 0 <= layer_id < len(self.layers):
+            layer = self.layers[layer_id]
+            pose = Matrix.LocRotScale(layer.position, Matrix(layer.rotation), (layer.scale,) * 3) @ pose
+            if self.root.type == 'EMPTY':
+                collection = collection.children[layer_id]
+            else:
+                hidden = not layer.visible
+        pose = _SWAP @ pose @ _SWAP
+        pose.translation *= UNITS_TO_METERS
+        ob = bpy.data.objects.new(name, data)
+        ob.parent = self.root
+        ob.matrix_basis = pose
+        ob.hide_render = ob.hide_viewport = hidden
+        collection.objects.link(ob)
+        return ob
+
+    def placeholder(self, name, xf, layer):
+        ob = self.place("Missing " + name, None, xf, layer)
+        if ob:
+            ob.empty_display_type = 'CUBE'
+            ob.empty_display_size = 0.1
+            ob['open_brush_missing'] = name
+            self.missing.add(name)
+
+    def models(self, entries):
+        for entry in entries or []:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get('FilePath') or entry.get('AssetId') or "Model"
+            path = _find(self.library / 'Models', entry.get('FilePath'))
+            transforms = entry.get('RawTransforms') or entry.get('Transforms') or []
+            if path and path not in self.cache:
+                self.cache[path] = _model(self.context, path)
+            source = self.cache.get(path)
+            for i, xf in enumerate(transforms):
+                layer = _item(entry, 'LayerIds', i, 0)
+                if source is None:
+                    self.placeholder(str(name), xf, layer)
+                    continue
+                ob = self.place(path.stem, None, xf, layer)
+                if ob:
+                    ob.instance_type = 'COLLECTION'
+                    ob.instance_collection = source
+                    ob.empty_display_size = 0.1
+                    if not entry.get('RawTransforms'):
+                        # Pre-M13 models use a centered, normalized 25 cm box.
+                        corners = [o.matrix_world @ Vector(c) for o in source.objects
+                                   if o.type == 'MESH' for c in o.bound_box]
+                        if corners:
+                            low, high = (Vector(list(map(fn, zip(*corners)))) for fn in (min, max))
+                            size = max(high - low)
+                            if size:
+                                ob.matrix_basis = (ob.matrix_basis @ Matrix.Scale(0.25 / size, 4)
+                                                   @ Matrix.Translation(-(high + low) / 2))

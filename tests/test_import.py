@@ -106,6 +106,25 @@ class GreasePencilImportTest(ImportTestCase):
     def drawing(self, ob, layer=0):
         return ob.data.layers[layer].frames[0].drawing
 
+    def test_model_instances_and_missing_files(self):
+        models = Path(self.dir.name) / "Models"
+        models.mkdir()
+        (models / "test.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+        xf = [[1, 2, 3], IDENTITY, 2]
+        write_tilt(self.path, [], ModelIndex=[
+            {"FilePath": "test.obj", "RawTransforms": [xf, xf]},
+            {"FilePath": "../outside.obj", "RawTransforms": [xf]}])
+        result = addon.import_tilt(bpy.context, self.path, media_library=self.dir.name)
+        self.assertEqual(result.missing, ("../outside.obj",))
+        a, b = [o for o in result.object.children if o.instance_collection]
+        self.assertEqual(a.instance_collection, b.instance_collection)
+        self.assertEqual(len(a.instance_collection.objects), 1)
+        self.assertVector(a.location, (0.1, 0.3, 0.2))
+        self.assertVector(a.scale, (2, 2, 2))
+        self.assertEqual(len(result.object.children), 3)
+        off = addon.import_tilt(bpy.context, self.path, use_models=False)
+        self.assertFalse(off.object.children)
+
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
         self.assertTrue(ob.name.startswith("My Sketch"))

@@ -31,6 +31,13 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         ],
         default='GREASE_PENCIL',
     )
+    use_models: BoolProperty(
+        name="Models", description="Load referenced models as linked collection instances", default=True,
+    )
+    media_library: StringProperty(
+        name="Media Library", subtype='DIR_PATH',
+        description="Folder containing Models and Images. Leave blank for the sketch's or user's Media Library",
+    )
     use_lights: BoolProperty(
         name="Import Lights",
         description="Import lights, ambient color and sky from the sketch or its environment preset. "
@@ -74,11 +81,15 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
                 self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
         self.layout.prop(self, "use_camera")
+        self.layout.prop(self, "use_models")
+        if self.use_models:
+            self.layout.prop(self, "media_library")
 
     def execute(self, context):
         try:
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
-                                 use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog)
+                                 use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog,
+                                 use_models=self.use_models, media_library=self.media_library)
         except MeshesUnavailable as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}
@@ -101,7 +112,10 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             message += f", skipped {result.skipped_count} that were empty or damaged"
         if result.substitute_count:
             message += f", used a substitute for {result.substitute_count} with unknown brushes"
-        self.report({'WARNING' if result.skipped_count or result.substitute_count else 'INFO'}, message)
+        if result.missing:
+            message += f", missing or unsupported assets ({len(result.missing)}): " + ", ".join(result.missing[:3])
+        warn = result.skipped_count or result.substitute_count or result.missing
+        self.report({'WARNING' if warn else 'INFO'}, message)
         return {'FINISHED'}
 
 

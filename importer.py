@@ -12,6 +12,7 @@ from .fog import add_fog
 from .lighting import import_lights
 from .scene_objects import import_camera
 from .sketch import read_tilt
+from .widgets import Widgets
 
 
 class MeshesUnavailable(Exception):
@@ -23,10 +24,12 @@ class ImportResult:
     object: bpy.types.Object
     stroke_count: int
     skipped_count: int         # Damaged, or made nothing visible
+    missing: tuple = ()
     substitute_count: int = 0  # Drawn with a different brush
 
 
-def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False) -> ImportResult:
+def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
+                use_models=True, media_library="") -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -46,9 +49,13 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
             create_world(context.scene, root, lights, environment)
         if use_fog:
             add_fog(context, environment)
-        result = ImportResult(root, count - empty, skipped + empty, substitutes)
+        result = ImportResult(root, count - empty, skipped + empty, substitute_count=substitutes)
     else:
         result = ImportResult(create_grease_pencil(context, name, layers), count, skipped)
+    widgets = Widgets(context, result.object, layers, filepath, media_library)
+    if use_models:
+        widgets.models(metadata.get('ModelIndex'))
+    result.missing = tuple(sorted(widgets.missing))
     if use_camera:
         import_camera(context.scene, result.object, metadata)
     return result

@@ -32,16 +32,20 @@ def transform(value):
     return None
 
 
-def attach(root, data, pose, collection=None):
-    ob = bpy.data.objects.new(data.name, data)
-    ob.parent = root
-    ob.location = pose.translation.xzy * UNITS_TO_METERS
+def camera_rotation(pose):
     # Swap Unity Y/Z in world space. Local +Y is up in both cameras, but
     # forward is +Z in Unity and -Z in Blender. Keep camera roll as well.
     rot = pose.to_quaternion().to_matrix()
     right, up, forward = (v.xzy for v in rot.col)
+    return Matrix((right, up, -forward)).transposed().to_quaternion()
+
+
+def attach(root, data, pose, collection=None):
+    ob = bpy.data.objects.new(data.name, data)
+    ob.parent = root
+    ob.location = pose.translation.xzy * UNITS_TO_METERS
     ob.rotation_mode = 'QUATERNION'
-    ob.rotation_quaternion = Matrix((right, up, -forward)).transposed().to_quaternion()
+    ob.rotation_quaternion = camera_rotation(pose)
     (collection or root.users_collection[0]).objects.link(ob)
     return ob
 

@@ -160,6 +160,32 @@ class GreasePencilImportTest(ImportTestCase):
         self.assertAlmostEqual(text.data.extrude, 0.01)
         self.assertVector(text.data.materials[0].diffuse_color, (1, 0.214041, 0, 1))
 
+    def test_camera_paths(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, 'camera', scene.camera)
+        self.addCleanup(setattr, scene, 'frame_end', scene.frame_end)
+        self.addCleanup(scene.frame_set, scene.frame_current)
+        scene.frame_end = scene.frame_start + 1
+        xf = [[0, 0, 0], IDENTITY, 1]
+        path = {"PathKnots": [{"Xf": xf}, {"Xf": [[4, 0, 0], IDENTITY, 1]}],
+                "RotationKnots": [{"Xf": xf, "PathTValue": 0}, {"Xf": xf, "PathTValue": 1}],
+                "SpeedKnots": [{"Speed": 20 * 1.95 / 99.95, "PathTValue": 0}],
+                "FovKnots": [{"Fov": 1, "PathTValue": 0}, {"Fov": 3, "PathTValue": 1}]}
+        write_tilt(self.path, [], CameraPaths=[{}, path, path],
+                   SceneTransformInRoomSpace=[[2, 0, 0], IDENTITY, 2])
+        bpy.ops.import_scene.tilt(filepath=self.path, use_paths=True)
+        self.assertEqual(len(bpy.context.object.children), 2)
+        camera = scene.camera
+        scene.frame_set(scene.frame_start)
+        self.assertVector(camera.location, (-0.1, 0, 0))
+        self.assertAlmostEqual(math.degrees(camera.data.angle_y), 36, places=4)
+        scene.frame_set(scene.frame_start + scene.render.fps // 2)
+        self.assertAlmostEqual(camera.location.x, 0, places=4)
+        scene.frame_set(scene.frame_start + scene.render.fps)
+        self.assertVector(camera.location, (0.1, 0, 0))
+        self.assertAlmostEqual(math.degrees(camera.data.angle_y), 88, places=4)
+        self.assertGreaterEqual(scene.frame_end, scene.frame_current)
+
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
         self.assertTrue(ob.name.startswith("My Sketch"))

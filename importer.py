@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import bpy
 
 from .brush_meshes import BrushLibrary, create_meshes, find_render_engine_package
+from .camera_paths import import_paths
 from .grease_pencil import create_grease_pencil
 from .environment import create_world, settings
 from .fog import add_fog
@@ -29,7 +30,7 @@ class ImportResult:
 
 
 def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
-                use_models=True, use_images=True, use_text=True, media_library="") -> ImportResult:
+                use_paths=False, use_models=True, use_images=True, use_text=True, media_library="") -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -62,4 +63,6 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
     result.missing = tuple(sorted(widgets.missing))
     if use_camera:
         import_camera(context.scene, result.object, metadata)
+    if use_paths:
+        import_paths(context.scene, result.object, metadata)
     return result

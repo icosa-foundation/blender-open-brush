@@ -50,6 +50,11 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
                     "This affects the whole scene and leaves existing lights in place",
         default=True,
     )
+    use_paths: BoolProperty(
+        name="Camera Paths",
+        description="Animate cameras from the start frame and activate the first path",
+        default=False,
+    )
     use_camera: BoolProperty(
         name="Thumbnail Camera",
         description="Add and activate the saved thumbnail camera, assuming an 80 degree vertical field of view",
@@ -87,6 +92,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
                 self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
         self.layout.prop(self, "use_camera")
+        self.layout.prop(self, "use_paths")
         self.layout.prop(self, "use_models")
         self.layout.prop(self, "use_images")
         self.layout.prop(self, "use_text")
@@ -98,7 +104,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
                                  use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog,
                                  use_models=self.use_models, use_images=self.use_images,
-                                 use_text=self.use_text, media_library=self.media_library)
+                                 use_paths=self.use_paths, use_text=self.use_text, media_library=self.media_library)
         except MeshesUnavailable as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}

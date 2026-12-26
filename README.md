@@ -21,6 +21,11 @@ render dimensions. For a square thumbnail, use a square render to compare framin
 save the lens here, so the camera uses its default 80° vertical field of view. Adjust the camera lens
 if the sketch was saved with a different setting.
 
+**Camera Paths** adds an animated camera for each recorded path in either mode. The first path
+becomes active, even if you also import the thumbnail. Play from the scene start, or select a
+different camera and make it active. Position, rotation and lens are sampled into keyframes.
+Timing approximates Open Brush's speed controls using the scene frame rate. Each path plays once.
+
 **Models** loads GLB, glTF, OBJ, FBX, STL and PLY files with Blender's importers. Repeated placements
 share a collection. Missing or unsupported assets appear as named empties. Set **Media Library**
 to the folder containing Models and Images, or leave it blank to look next to Sketches and then
@@ -101,7 +106,7 @@ glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Ble
 
 This is about `.tilt` files.
 
-- Videos, camera paths and environment geometry
+- Videos and environment geometry
 - Skybox images and reflection cubemaps. Mesh uses the gradient colors and approximates reflection
   intensity and light falloff. Grease Pencil doesn't import lighting or fog.
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.

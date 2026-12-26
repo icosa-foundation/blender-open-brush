@@ -146,6 +146,20 @@ class GreasePencilImportTest(ImportTestCase):
         alpha = next(n for n in a.data.materials[0].node_tree.nodes if n.type == 'MATH')
         self.assertAlmostEqual(alpha.inputs[1].default_value, 0.4)
 
+    def test_editable_text(self):
+        from mathutils import Vector
+        entry = {"Transform": [[1, 2, 3], IDENTITY, 2], "Text": "Hello café",
+                 "FillColor": [1, 0.5, 0, 1], "Font": "UnknownFont", "ExtrudeDepth": 0.2}
+        root = self.load([], TextWidgets=[entry])
+        text, = root.children
+        self.assertEqual(text.type, 'FONT')
+        self.assertEqual(text.data.body, entry["Text"])
+        self.assertEqual(text["open_brush_font"], "UnknownFont")
+        self.assertVector(text.location, (0.1, 0.3, 0.2))
+        self.assertVector(text.rotation_euler.to_matrix() @ Vector((0, 0, 1)), (0, -1, 0))
+        self.assertAlmostEqual(text.data.extrude, 0.01)
+        self.assertVector(text.data.materials[0].diffuse_color, (1, 0.214041, 0, 1))
+
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
         self.assertTrue(ob.name.startswith("My Sketch"))

@@ -1,11 +1,13 @@
 """Place widgets on their saved layers and share source data within an import."""
 
+import math
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix, Vector
 
-from .scene_objects import transform
+from .scene_objects import components, transform
+from .shared.grease_pencil_strokes import srgb_to_linear
 from .shared.brush_sizes import UNITS_TO_METERS
 
 _SWAP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
@@ -184,6 +186,69 @@ class Widgets:
                 if key not in self.cache:
                     self.cache[key] = _plane(image, aspect, opacity, two_sided)
                 self.place(path.stem, self.cache[key], xf, layer)
+
+    def text(self, entries):
+        for entry in entries or []:
+            if not isinstance(entry, dict) or not isinstance(entry.get('Text'), str):
+                continue
+            body = entry['Text']
+            name = body[:40].strip() or "Text"
+            font = bpy.data.curves.new(name, 'FONT')
+            ob = self.place(name, font, entry.get('Transform'), entry.get('LayerId', 0))
+            if ob is None:
+                bpy.data.curves.remove(font)
+                continue
+            # TextMeshPro's 12 point world-space prefab is 1.2 Unity units per em.
+            font.size = 1.2 * UNITS_TO_METERS
+            font.body = body
+            font.align_x, font.align_y = 'CENTER', 'CENTER'
+            ob.matrix_basis = ob.matrix_basis @ Matrix.Rotation(math.pi / 2, 4, 'X')
+            requested = entry.get('Font')
+            if isinstance(requested, str) and requested:
+                ob['open_brush_font'] = requested
+                key = ('font', requested)
+                if key not in self.cache:
+                    self.cache[key] = _font(requested, self.library)
+                if self.cache[key]:
+                    font.font = self.cache[key]
+            depth = entry.get('ExtrudeDepth')
+            if isinstance(depth, (int, float)) and 0 < depth < 1e6:
+                font.extrude = depth * UNITS_TO_METERS / 2
+            fill = components(entry.get('FillColor'), 4) or [1, 1, 1, 1]
+            rgba = (*(srgb_to_linear(max(0, c)) for c in fill[:3]), fill[3])
+            key = ('text', rgba)
+            if key not in self.cache:
+                material = bpy.data.materials.new("Open Brush Text")
+                material.diffuse_color = rgba
+                if bpy.app.version < (5, 0, 0):
+                    material.use_nodes = True
+                shader = next(n for n in material.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+                shader.inputs['Base Color'].default_value = rgba
+                shader.inputs['Alpha'].default_value = rgba[3]
+                self.cache[key] = material
+            font.materials.append(self.cache[key])
+
+
+def _font(name, library):
+    def normalized(s):
+        return ''.join(c for c in s.casefold() if c.isalnum()).removesuffix('regular')
+
+    wanted = normalized(Path(name).stem)
+    for font in bpy.data.fonts:
+        if normalized(font.name) == wanted:
+            return font
+    for folder in (library / 'Fonts', library.parent / 'Fonts', Path.home() / 'Library/Fonts',
+                   Path('/Library/Fonts'), Path('/System/Library/Fonts/Supplemental'),
+                   Path('/System/Library/Fonts'), Path('C:/Windows/Fonts'),
+                   Path.home() / '.local/share/fonts', Path('/usr/share/fonts')):
+        if folder.is_dir():
+            for path in folder.rglob('*'):
+                if path.suffix.lower() in ('.ttf', '.otf') and normalized(path.stem.removesuffix('_0')) == wanted:
+                    try:
+                        return bpy.data.fonts.load(str(path), check_existing=True)
+                    except RuntimeError:
+                        continue
+    return None
 
 
 def _plane(image, aspect, opacity, two_sided):

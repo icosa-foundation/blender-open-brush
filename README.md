@@ -29,6 +29,11 @@ under Documents/Open Brush. Only import external assets from sketches and librar
 **Images** creates textured planes with the saved aspect ratio, size, orientation and opacity.
 Placements with the same settings share their mesh and material.
 
+**Text** creates editable text with the saved fill color and extrusion. Font matching uses loaded
+fonts, the Fonts directory in or next to Media Library, and common system font directories.
+Unmatched names are kept on the object as `open_brush_font` and use Blender's default font.
+Text layout is approximate. Outlines and image extrusion aren't reproduced.
+
 ### Grease Pencil
 
 One Grease Pencil object, with a Grease Pencil layer for each Open Brush layer. Use this to edit strokes, or to
@@ -96,7 +101,7 @@ glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Ble
 
 This is about `.tilt` files.
 
-- Videos, text, camera paths and environment geometry
+- Videos, camera paths and environment geometry
 - Skybox images and reflection cubemaps. Mesh uses the gradient colors and approximates reflection
   intensity and light falloff. Grease Pencil doesn't import lighting or fog.
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.

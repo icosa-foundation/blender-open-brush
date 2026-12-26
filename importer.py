@@ -29,7 +29,7 @@ class ImportResult:
 
 
 def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
-                use_models=True, use_images=True, media_library="") -> ImportResult:
+                use_models=True, use_images=True, use_text=True, media_library="") -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -57,6 +57,8 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
         widgets.models(metadata.get('ModelIndex'))
     if use_images:
         widgets.images(metadata.get('ImageIndex'))
+    if use_text:
+        widgets.text(metadata.get('TextWidgets'))
     result.missing = tuple(sorted(widgets.missing))
     if use_camera:
         import_camera(context.scene, result.object, metadata)

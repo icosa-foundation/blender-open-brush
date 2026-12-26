@@ -7,7 +7,10 @@ import bpy
 
 from .brush_meshes import BrushLibrary, create_meshes, find_render_engine_package
 from .grease_pencil import create_grease_pencil
+from .environment import create_world, settings
+from .fog import add_fog
 from .lighting import import_lights
+from .scene_objects import import_camera
 from .sketch import read_tilt
 
 
@@ -23,7 +26,7 @@ class ImportResult:
     substitute_count: int = 0  # Drawn with a different brush
 
 
-def import_tilt(context, filepath, as_mesh=False, use_lights=True) -> ImportResult:
+def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False) -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -32,12 +35,20 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True) -> ImportResu
         library = BrushLibrary(package)
 
     # Read everything first, so a bad file leaves nothing behind
-    layers, skipped, lights = read_tilt(filepath)
+    layers, skipped, metadata = read_tilt(filepath)
     count = sum(len(layer.strokes) for layer in layers)
     name = os.path.splitext(os.path.basename(filepath))[0]
-    if not as_mesh:
-        return ImportResult(create_grease_pencil(context, name, layers), count, skipped)
-    root, empty, substitutes = create_meshes(context, name, layers, library)
-    if use_lights:
-        import_lights(context.scene, root, lights)
-    return ImportResult(root, count - empty, skipped + empty, substitutes)
+    if as_mesh:
+        root, empty, substitutes = create_meshes(context, name, layers, library)
+        lights, environment = settings(metadata)
+        if use_lights:
+            import_lights(root, lights, metadata.get('LightIndex'), layers)
+            create_world(context.scene, root, lights, environment)
+        if use_fog:
+            add_fog(context, environment)
+        result = ImportResult(root, count - empty, skipped + empty, substitutes)
+    else:
+        result = ImportResult(create_grease_pencil(context, name, layers), count, skipped)
+    if use_camera:
+        import_camera(context.scene, result.object, metadata)
+    return result

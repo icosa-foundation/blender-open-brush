@@ -33,9 +33,19 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
     )
     use_lights: BoolProperty(
         name="Import Lights",
-        description="Add the sketch's saved Sun lights and set the scene World to its ambient color. "
+        description="Import lights, ambient color and sky from the sketch or its environment preset. "
                     "This affects the whole scene and leaves existing lights in place",
         default=True,
+    )
+    use_camera: BoolProperty(
+        name="Thumbnail Camera",
+        description="Add and activate the saved thumbnail camera, assuming an 80 degree vertical field of view",
+        default=False,
+    )
+    use_fog: BoolProperty(
+        name="Fog",
+        description="Add depth fog to the scene compositor using the sketch's environment settings",
+        default=False,
     )
     use_glow: BoolProperty(
         name="Glow",
@@ -58,14 +68,17 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             row.prop(self, "use_render_engine")
         else:
             self.layout.prop(self, "use_lights")
+            self.layout.prop(self, "use_fog")
             self.layout.prop(self, "use_glow")
             if not available:
                 self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
+        self.layout.prop(self, "use_camera")
+
     def execute(self, context):
         try:
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
-                                 use_lights=self.use_lights)
+                                 use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog)
         except MeshesUnavailable as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}

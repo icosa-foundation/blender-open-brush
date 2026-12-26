@@ -15,7 +15,11 @@ Needs Blender 4.5 or later.
 
 **File > Import > Open Brush (.tilt)**
 
-Sketches are imported at life size. Hidden layers stay hidden. Choose what to make under **Import As**:
+Sketches are imported at life size. Hidden layers stay hidden. Both modes offer **Thumbnail Camera**.
+Turn it on to add a camera at the saved thumbnail viewpoint and make it active. The importer keeps the
+render dimensions. For a square thumbnail, use a square render to compare framing. Open Brush doesn't
+save the lens here, so the camera uses its default 80° vertical field of view. Adjust the camera lens
+if the sketch was saved with a different setting.
 
 ### Grease Pencil
 
@@ -33,10 +37,16 @@ You get a collection for each layer, holding one mesh and material for each brus
 the empty they are parented to.
 
 Materials are Open Brush's own shaders, turned into Blender nodes by
-[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). **Import Lights** is on by default. When the sketch contains custom lighting, it adds the saved directional
-lights as Suns and assigns a new World for the ambient color. Existing lights still contribute. Turn this off
-to keep your lighting or when importing another copy. Sketches with only an environment preset leave lighting
-unchanged. Use Rendered shading to see the scene lighting.
+[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials).
+
+**Import Lights** is on by default. It adds Sun lights, placed lights and a new World with the ambient
+color and sky gradient. Saved lighting and environment settings override the bundled preset defaults.
+The visible sky and ambient lighting are separate. Existing lights still contribute, so remove the
+startup light for a closer match. Turn this option off to keep the current lighting.
+
+**Fog** adds the environment's exponential fog using the depth pass in the scene compositor.
+It's off by default and affects the entire frame. Depth can be inaccurate on transparent surfaces.
+Use Rendered shading with compositing enabled or render the scene to see it.
 
 For the closest match:
 
@@ -78,8 +88,9 @@ glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Ble
 
 This is about `.tilt` files.
 
-- Models, images, videos, text, cameras and environments
-- Environment preset lighting. Only Mesh imports custom lights saved in the sketch.
+- Models, images, videos, text, camera paths and environment geometry
+- Skybox images and reflection cubemaps. Mesh uses the gradient colors and approximates reflection
+  intensity and light falloff. Grease Pencil doesn't import lighting or fog.
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.
 - Layer positions as editable settings. They are applied to the strokes.
 - The look of brushes the render engine add-on doesn't have. Meshes use a flat ribbon for these, except
@@ -95,6 +106,10 @@ This is about `.tilt` files.
 [blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). Edit them there, commit,
 then run `python tools/sync_shared.py`. Use `--check` to see if they are out of date.
 
+To refresh the bundled preset values in `environments.json`, run
+`python tools/sync_environments.py /path/to/open-brush`. The script extracts colors, rotations,
+intensities and fog from Open Brush's `Assets/Resources/Environments` Unity assets.
+
 Run the tests with these. The mesh ones need a copy of `open_brush_blender` next to this repo.
 
 ```
@@ -104,5 +119,6 @@ blender -b --factory-startup --python-exit-code 1 -P tests/test_gltf.py
 
 ## License
 
-MIT, except `shared/tilt.py` and `shared/open_brush_materials/`, which are Apache 2.0 (see `shared/LICENSE-tilt.txt`
+MIT, except `environments.json` (adapted from [Open Brush](https://github.com/icosa-foundation/open-brush)),
+`shared/tilt.py` and `shared/open_brush_materials/`, which are Apache 2.0 (see `shared/LICENSE-tilt.txt`
 and `shared/open_brush_materials/LICENSE`).

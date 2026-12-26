@@ -59,8 +59,9 @@ def stroke(brush, points, color=(1, 0, 0, 1), size=1.0, scale=None, layer=None, 
     return data
 
 
-def write_tilt(path, strokes, layers=None, lights=None):
+def write_tilt(path, strokes, layers=None, lights=None, **extra):
     metadata = {"BrushIndex": [INK, PETAL, RIBBON, OIL_PAINT, UNKNOWN, ELECTRICITY], "EnvironmentPreset": INK}
+    metadata.update(extra)
     if lights is not None:
         metadata["Lights"] = lights
     if layers is not None:
@@ -267,6 +268,64 @@ class MeshImportTest(ImportTestCase):
         # Electricity moves, so it needs Geometry Nodes too
         self.assertEqual(meshes["Electricity"].modifiers[0].node_group.name, "OpenBrush_Electricity")
         self.assertEqual(meshes["Unknown"].data.materials[0].name, "OpenBrush_Flat")
+
+    def test_preset_lighting_and_fog(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, "world", scene.world)
+        standard = "ab080599-e465-4a6d-8587-43bf495af68b"
+        write_tilt(self.path, [stroke(2, line())], EnvironmentPreset=standard.upper())
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_fog=True)
+        root = bpy.context.object
+        self.assertEqual(len([o for o in root.children if o.type == 'LIGHT']), 2)
+        self.assertVector(scene.world.color, [0.127438] * 3)
+        self.assertTrue(any(n.type == 'VALTORGB' for n in scene.world.node_tree.nodes))
+        tree = getattr(scene, 'compositing_node_group', None) or scene.node_tree
+        self.assertTrue(any(n.get('open_brush_fog') for n in tree.nodes))
+
+    def test_preset_overrides_and_spot(self):
+        from mathutils import Vector
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, "world", scene.world)
+        root, _ = self.load_meshes(
+            [stroke(2, line())], EnvironmentPreset="ab080599-e465-4a6d-8587-43bf495af68b",
+            lights={"Ambient": [255, 0, 0, 255]},
+            layers=[{"Name": "Spot", "Transform": [[1, 0, 0], IDENTITY, 2]}],
+            Environment={"GradientColors": [[255, 0, 0, 255], [0, 255, 0, 255]],
+                         "GradientSkew": [0, 0, R, R]},
+            LightIndex=[{"Transform": [[1, 2, 3], IDENTITY, 1], "PunctualLightType": 0,
+                         "LightColor": [1, 1, 1, 1], "Intensity": 1, "Range": 20,
+                         "OuterConeAngle": 60, "InnerConeAngle": 30}])
+        spot, = [o for o in root.children if o.type == 'LIGHT']
+        self.assertEqual(spot.data.type, 'SPOT')
+        self.assertVector(spot.location, (0.3, 0.6, 0.4))
+        self.assertVector(spot.rotation_quaternion @ Vector((0, 0, -1)), (0, 1, 0))
+        self.assertAlmostEqual(spot.data.spot_size, math.pi / 3, places=5)
+        self.assertAlmostEqual(spot.data.cutoff_distance, 2)
+        self.assertVector(scene.world.color, (1, 0, 0))
+        dot = next(n for n in scene.world.node_tree.nodes if n.type == 'VECT_MATH')
+        self.assertVector(dot.inputs[1].default_value, (-1, 0, 0))
+
+    def test_thumbnail_camera(self):
+        from mathutils import Vector
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, 'camera', scene.camera)
+        old = scene.camera
+        write_tilt(self.path, [stroke(2, line())],
+                   SceneTransformInRoomSpace=[[5, 0, 0], [0, R, 0, R], 2],
+                   ThumbnailCameraTransformInRoomSpace=[[7, 4, 0], [0, R, 0, R], 1])
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_camera=False)
+        self.assertEqual(scene.camera, old)
+        for mode in ('MESH', 'GREASE_PENCIL'):
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, use_camera=True)
+            camera = scene.camera
+            self.assertEqual(camera.parent, bpy.context.object)
+            self.assertVector(camera.location, (0, 0.1, 0.2))
+            self.assertVector(camera.rotation_quaternion @ Vector((0, 0, -1)), (0, 1, 0))
+            self.assertVector(camera.rotation_quaternion @ Vector((0, 1, 0)), (0, 0, 1))
+            self.assertAlmostEqual(camera.data.angle_y, math.radians(80), places=5)
+        write_tilt(self.path, [], ThumbnailCameraTransformInRoomSpace=[[0, 0, 0], [0] * 4, 1])
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_camera=True)
+        self.assertEqual(scene.camera, camera)
 
     def test_custom_lights(self):
         from mathutils import Vector

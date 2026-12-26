@@ -1,62 +1,85 @@
-"""Open Brush stores the two directional lights in sketch space, like the strokes."""
+"""Saved lights in sketch space, including lights placed on individual layers."""
 
 import math
 
 import bpy
-from mathutils import Quaternion, Vector
+from mathutils import Matrix
 
+from .scene_objects import attach, components, rotation, transform
+from .shared.brush_sizes import UNITS_TO_METERS
 from .shared.grease_pencil_strokes import srgb_to_linear
 
-
-def _components(value, count):
-    if (isinstance(value, list) and len(value) >= count
-            and all(isinstance(x, (int, float)) and -1e10 < x < 1e10 for x in value[:count])):
-        return value[:count]
-    return None
+_LIGHT_TYPES = {0: "SPOT", 1: "SUN", 2: "POINT"}
 
 
-def import_lights(scene, root, lights):
-    if not isinstance(lights, dict):
-        return
+def _light(root, name, kind, color, energy, pose, collection=None):
+    rgb = [srgb_to_linear(max(0, c)) for c in color]
+    strength = max(rgb)
+    if not strength or energy <= 0:
+        return None  # Open Brush saves disabled lights as black.
+    data = bpy.data.lights.new(root.name + " " + name, kind)
+    data.color = tuple(c / strength for c in rgb)
+    data.energy = energy * strength
+    attach(root, data, pose, collection)
+    return data
 
-    # Ambient is a Color32. Use a separate World so a shared node tree isn't edited.
-    ambient = _components(lights.get("Ambient"), 3)
-    if ambient and all(0 <= c <= 255 for c in ambient):
-        world = bpy.data.worlds.new(root.name + " Ambient")
-        if bpy.app.version < (5, 0, 0):
-            world.use_nodes = True
-        rgb = tuple(srgb_to_linear(c / 255) for c in ambient)
-        world.color = rgb
-        background = next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND')
-        background.inputs['Color'].default_value = (*rgb, 1)
-        if scene.world and scene.world.users == 1:
-            scene.world.use_fake_user = True
-        scene.world = world
 
+def _shadow_resolution(root):
+    # Avoid exhausting Eevee's shadow atlas on large sketches, while keeping
+    # Blender's millimetre detail for small ones. Bounds are in sketch metres.
+    corners = [tuple(c) for ob in root.children if ob.type == 'MESH' for c in ob.bound_box]
+    span = max((max(axis) - min(axis) for axis in zip(*corners)), default=0)
+    return max(0.001, span / 2048)
+
+
+def import_lights(root, lights, widgets, layers):
     for key in ("Shadow", "NoShadow"):
         entry = lights.get(key)
         if not isinstance(entry, dict):
             continue
-        color = _components(entry.get("Color"), 3)
-        orientation = _components(entry.get("Orientation"), 4)
-        if not color or not orientation or not any(orientation):
-            continue
+        color = components(entry.get("Color"), 3)
+        rot = rotation(entry.get("Orientation"))
+        if color and rot:
+            # Color includes intensity. Lambertian reflectance divides irradiance by pi.
+            sun = _light(root, key, 'SUN', color, math.pi, rot.to_matrix().to_4x4())
+            if sun:
+                sun.use_shadow = key == "Shadow"
+                if sun.use_shadow and hasattr(sun, "shadow_maximum_resolution"):
+                    sun.shadow_maximum_resolution = _shadow_resolution(root)
 
-        # Color already includes intensity. Split HDR values into tint and energy.
-        # A unit Lambertian surface returns irradiance / pi at normal incidence.
-        rgb = [srgb_to_linear(max(0, c)) for c in color]
-        strength = max(rgb)
-        if not strength:
-            continue  # Open Brush saves disabled lights as black.
-        sun = bpy.data.lights.new(root.name + " " + key, 'SUN')
-        sun.color = tuple(c / strength for c in rgb)
-        sun.energy = math.pi * strength
-        sun.use_shadow = key == "Shadow"
-        ob = bpy.data.objects.new(sun.name, sun)
-        ob.parent = root
-        # Unity emits along +Z, Blender along -Z. Swap Y/Z as for the strokes.
-        x, y, z, w = orientation
-        direction = Quaternion((w, x, y, z)).normalized() @ Vector((0, 0, 1))
-        ob.rotation_mode = 'QUATERNION'
-        ob.rotation_quaternion = direction.xzy.to_track_quat('-Z', 'Y')
-        root.users_collection[0].objects.link(ob)
+    if not isinstance(widgets, list):
+        return
+    for entry in widgets:
+        if not isinstance(entry, dict):
+            continue
+        light_type = entry.get('PunctualLightType')
+        kind = _LIGHT_TYPES.get(light_type) if isinstance(light_type, int) else None
+        color = components(entry.get('LightColor'), 3)
+        intensity = entry.get('Intensity')
+        pose = transform(entry.get('Transform'))
+        if not kind or not color or pose is None:
+            continue
+        if not isinstance(intensity, (int, float)) or not 0 < intensity < 1e10:
+            continue
+        index = entry.get('LayerId', 0)
+        collection = None
+        if isinstance(index, int) and 0 <= index < len(layers):
+            layer = layers[index]
+            collection = root.users_collection[0].children[index]
+            layer_pose = Matrix.LocRotScale(layer.position, Matrix(layer.rotation), (layer.scale,) * 3)
+            pose = layer_pose @ pose
+        # Approximate punctual intensity with an inverse-square source in metres.
+        power = math.pi if kind == 'SUN' else 4 * math.pi * UNITS_TO_METERS ** 2
+        data = _light(root, kind.title(), kind, color, intensity * power, pose, collection)
+        if not data or kind == 'SUN':
+            continue
+        distance = entry.get('Range')
+        if isinstance(distance, (float, int)) and 0 < distance < 1e10:
+            data.use_custom_distance = True
+            data.cutoff_distance = distance * UNITS_TO_METERS
+        if kind == 'SPOT':
+            outer, inner = entry.get('OuterConeAngle'), entry.get('InnerConeAngle')
+            if isinstance(outer, (float, int)) and 0 < outer <= 180:
+                data.spot_size = math.radians(outer)
+                if isinstance(inner, (float, int)) and 0 <= inner <= outer:
+                    data.spot_blend = 1 - inner / outer

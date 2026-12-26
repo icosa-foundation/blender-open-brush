@@ -10,7 +10,7 @@ website = "https://docs.openbrush.app/"
 tags = ["Import-Export", "Grease Pencil"]
 blender_version_min = "4.5.0"
 
-# shared/tilt.py and shared/open_brush_materials are Apache-2.0, everything else is MIT
+# environments.json, shared/tilt.py and shared/open_brush_materials are Apache-2.0, everything else is MIT
 license = ["SPDX:MIT", "SPDX:Apache-2.0"]
 copyright = ["2025 Icosa Foundation", "2016 Google Inc."]
 

@@ -31,6 +31,12 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         ],
         default='GREASE_PENCIL',
     )
+    use_lights: BoolProperty(
+        name="Import Lights",
+        description="Add the sketch's saved Sun lights and set the scene World to its ambient color. "
+                    "This affects the whole scene and leaves existing lights in place",
+        default=True,
+    )
     use_glow: BoolProperty(
         name="Glow",
         description="Make bright brushes glow, by adding a Glare node to this scene's compositing. "
@@ -51,13 +57,15 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             row.enabled = available
             row.prop(self, "use_render_engine")
         else:
+            self.layout.prop(self, "use_lights")
             self.layout.prop(self, "use_glow")
             if not available:
                 self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
     def execute(self, context):
         try:
-            result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH')
+            result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
+                                 use_lights=self.use_lights)
         except MeshesUnavailable as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}

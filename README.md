@@ -33,7 +33,12 @@ You get a collection for each layer, holding one mesh and material for each brus
 the empty they are parented to.
 
 Materials are Open Brush's own shaders, turned into Blender nodes by
-[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). For the closest match:
+[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). **Import Lights** is on by default. When the sketch contains custom lighting, it adds the saved directional
+lights as Suns and assigns a new World for the ambient color. Existing lights still contribute. Turn this off
+to keep your lighting or when importing another copy. Sketches with only an environment preset leave lighting
+unchanged. Use Rendered shading to see the scene lighting.
+
+For the closest match:
 
 - Set the view transform to **Standard** (Render Properties > Color Management).
 - Look through the scene's camera. Particles turn to face it.
@@ -73,7 +78,8 @@ glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Ble
 
 This is about `.tilt` files.
 
-- Models, images, videos, text, lights, cameras and environments
+- Models, images, videos, text, cameras and environments
+- Environment preset lighting. Only Mesh imports custom lights saved in the sketch.
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.
 - Layer positions as editable settings. They are applied to the strokes.
 - The look of brushes the render engine add-on doesn't have. Meshes use a flat ribbon for these, except

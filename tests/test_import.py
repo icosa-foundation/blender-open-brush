@@ -59,8 +59,10 @@ def stroke(brush, points, color=(1, 0, 0, 1), size=1.0, scale=None, layer=None, 
     return data
 
 
-def write_tilt(path, strokes, layers=None):
+def write_tilt(path, strokes, layers=None, lights=None):
     metadata = {"BrushIndex": [INK, PETAL, RIBBON, OIL_PAINT, UNKNOWN, ELECTRICITY], "EnvironmentPreset": INK}
+    if lights is not None:
+        metadata["Lights"] = lights
     if layers is not None:
         metadata["Layers"] = layers
     with open(path, "wb") as f:
@@ -265,6 +267,44 @@ class MeshImportTest(ImportTestCase):
         # Electricity moves, so it needs Geometry Nodes too
         self.assertEqual(meshes["Electricity"].modifiers[0].node_group.name, "OpenBrush_Electricity")
         self.assertEqual(meshes["Unknown"].data.materials[0].name, "OpenBrush_Flat")
+
+    def test_custom_lights(self):
+        from mathutils import Vector
+        scene = bpy.context.scene
+        old_world = scene.world
+        self.addCleanup(setattr, scene, "world", old_world)
+        lights = {
+            "Ambient": [128, 0, 255, 255],
+            "Shadow": {"Orientation": IDENTITY, "Color": [1, 0, 0, 1]},
+            "NoShadow": {"Orientation": [R, 0, 0, R], "Color": [0, 0.5, 0, 1]},
+        }
+        root, _ = self.load_meshes([stroke(2, line())], lights=lights)
+        suns = {ob.data.use_shadow: ob for ob in root.children if ob.type == 'LIGHT'}
+        self.assertEqual(set(suns), {True, False})
+        for shadow, direction in ((True, (0, 1, 0)), (False, (0, 0, -1))):
+            sun = suns[shadow]
+            self.assertEqual(sun.data.type, 'SUN')
+            self.assertVector(sun.rotation_quaternion @ Vector((0, 0, -1)), direction)
+        self.assertVector(suns[True].data.color, (1, 0, 0))
+        self.assertAlmostEqual(suns[True].data.energy, math.pi, places=5)
+        self.assertAlmostEqual(suns[False].data.energy, math.pi * 0.214041, places=5)
+        self.assertNotEqual(scene.world, old_world)
+        bg = next(n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND')
+        self.assertVector(bg.inputs['Color'].default_value, (0.215861, 0, 1, 1))
+
+    def test_lighting_is_optional(self):
+        lights = {"Ambient": [255] * 4, "Shadow": {"Orientation": IDENTITY, "Color": [1] * 4}}
+        world = bpy.context.scene.world
+        before = set(bpy.data.lights)
+        write_tilt(self.path, [stroke(2, line())], lights=lights)
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_lights=False)
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='GREASE_PENCIL')
+        self.load_meshes([stroke(2, line())])
+        self.load_meshes([stroke(2, line())], lights={
+            "Ambient": [], "Shadow": {"Color": [0, 0, 0, 1], "Orientation": IDENTITY},
+            "NoShadow": {"Color": [1] * 4, "Orientation": [0] * 4}})
+        self.assertEqual(set(bpy.data.lights), before)
+        self.assertEqual(bpy.context.scene.world, world)
 
     def test_glow_is_optional(self):
         def glares():

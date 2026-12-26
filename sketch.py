@@ -108,7 +108,7 @@ def _read_stroke(stroke, brush_guid) -> Optional[SketchStroke]:
 
 
 def read_tilt(filepath):
-    """Returns (layers, number of strokes skipped). Raises an exception if it isn't a valid .tilt file."""
+    """Returns (layers, number of strokes skipped, optional lighting metadata). Raises an exception if it isn't a valid .tilt file."""
     tilt = Tilt(filepath)
     brushes = [guid.lower() for guid in tilt.metadata.get('BrushIndex', [])]
     layers = [Layer("Main" if i == 0 else f"Layer {i}", metadata)
@@ -126,4 +126,4 @@ def read_tilt(filepath):
             skipped += 1
         else:
             layers[index].strokes.append(stroke)
-    return layers, skipped
+    return layers, skipped, tilt.metadata.get("Lights")

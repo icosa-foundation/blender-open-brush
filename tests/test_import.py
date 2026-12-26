@@ -125,6 +125,27 @@ class GreasePencilImportTest(ImportTestCase):
         off = addon.import_tilt(bpy.context, self.path, use_models=False)
         self.assertFalse(off.object.children)
 
+    def test_image_planes(self):
+        folder = Path(self.dir.name) / "Images"
+        folder.mkdir()
+        image = bpy.data.images.new("Reference", width=4, height=2)
+        image.filepath_raw = str(folder / 'ref.png')
+        image.file_format = 'PNG'
+        image.save()
+        xf = [[2, 3, 4], IDENTITY, 3]
+        write_tilt(self.path, [], ImageIndex=[
+            {"FileName": "ref.png", "Transforms": [xf, xf], "Opacities": [0.4, 0.4]},
+            {"FilePath": "gone.jpg", "Transforms": [xf]}])
+        result = addon.import_tilt(bpy.context, self.path, media_library=self.dir.name)
+        self.assertEqual(result.missing, ("gone.jpg",))
+        a, b = [o for o in result.object.children if o.type == 'MESH']
+        self.assertEqual(a.data, b.data)
+        self.assertVector(a.data.vertices[2].co, (0.1, 0, 0.05))
+        self.assertVector(a.location, (0.2, 0.4, 0.3))
+        self.assertVector(a.data.uv_layers.active.data[2].uv, (1, 1))
+        alpha = next(n for n in a.data.materials[0].node_tree.nodes if n.type == 'MATH')
+        self.assertAlmostEqual(alpha.inputs[1].default_value, 0.4)
+
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
         self.assertTrue(ob.name.startswith("My Sketch"))

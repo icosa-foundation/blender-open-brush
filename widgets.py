@@ -155,3 +155,64 @@ class Widgets:
                             if size:
                                 ob.matrix_basis = (ob.matrix_basis @ Matrix.Scale(0.25 / size, 4)
                                                    @ Matrix.Translation(-(high + low) / 2))
+
+    def images(self, entries):
+        for entry in entries or []:
+            if not isinstance(entry, dict):
+                continue
+            name = entry.get('FilePath') or entry.get('FileName') or "Image"
+            folder = self.library / 'Images'
+            path = _find(folder, name) or _find(folder, entry.get('FileName'))
+            image = None
+            if path:
+                try:
+                    image = bpy.data.images.load(str(path), check_existing=True)
+                except RuntimeError:
+                    pass
+            for i, xf in enumerate(entry.get('Transforms') or []):
+                layer = _item(entry, 'LayerIds', i, 0)
+                if not image or not image.size[1]:
+                    self.placeholder(str(name), xf, layer)
+                    continue
+                aspect = entry.get('AspectRatio')
+                if not isinstance(aspect, (float, int)) or not 0 < aspect < 1e6:
+                    aspect = image.size[0] / image.size[1]
+                opacity = _item(entry, 'Opacities', i, 1)
+                opacity = max(0, min(1, opacity)) if isinstance(opacity, (int, float)) else 1
+                two_sided = bool(_item(entry, 'TwoSidedFlags', i, True))
+                key = (path, aspect, opacity, two_sided)
+                if key not in self.cache:
+                    self.cache[key] = _plane(image, aspect, opacity, two_sided)
+                self.place(path.stem, self.cache[key], xf, layer)
+
+
+def _plane(image, aspect, opacity, two_sided):
+    # Media2dWidget stores the height in decimetres. Local front is Unity -Z.
+    mesh = bpy.data.meshes.new(image.name)
+    h = UNITS_TO_METERS * 0.5
+    w = h * aspect
+    mesh.from_pydata([(-w, 0, -h), (w, 0, -h), (w, 0, h), (-w, 0, h)], [], [(0, 1, 2, 3)])
+    uv = mesh.uv_layers.new()
+    for loop, coord in zip(uv.data, [(0, 0), (1, 0), (1, 1), (0, 1)]):
+        loop.uv = coord
+    mat = bpy.data.materials.new(image.name)
+    if bpy.app.version < (5, 0, 0):
+        mat.use_nodes = True
+    mat.use_backface_culling = not two_sided
+    mesh.materials.append(mat)
+    tree = mat.node_tree
+    shader = next(n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    shader.inputs['Base Color'].default_value = (0, 0, 0, 1)
+    shader.inputs['Specular IOR Level'].default_value = 0
+    shader.inputs['Emission Strength'].default_value = 1
+    texture = tree.nodes.new('ShaderNodeTexImage')
+    texture.image = image
+    texture.location = (-700, 150)
+    alpha = tree.nodes.new('ShaderNodeMath')
+    alpha.location = (-370, 0)
+    alpha.operation = 'MULTIPLY'
+    alpha.inputs[1].default_value = opacity
+    tree.links.new(texture.outputs['Color'], shader.inputs['Emission Color'])
+    tree.links.new(texture.outputs['Alpha'], alpha.inputs[0])
+    tree.links.new(alpha.outputs[0], shader.inputs['Alpha'])
+    return mesh

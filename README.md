@@ -26,6 +26,9 @@ share a collection. Missing or unsupported assets appear as named empties. Set *
 to the folder containing Models and Images, or leave it blank to look next to Sketches and then
 under Documents/Open Brush. Only import external assets from sketches and libraries you trust.
 
+**Images** creates textured planes with the saved aspect ratio, size, orientation and opacity.
+Placements with the same settings share their mesh and material.
+
 ### Grease Pencil
 
 One Grease Pencil object, with a Grease Pencil layer for each Open Brush layer. Use this to edit strokes, or to
@@ -93,7 +96,7 @@ glTF 1 files, which Tilt Brush and Poly also made, can't be imported because Ble
 
 This is about `.tilt` files.
 
-- Images, videos, text, camera paths and environment geometry
+- Videos, text, camera paths and environment geometry
 - Skybox images and reflection cubemaps. Mesh uses the gradient colors and approximates reflection
   intensity and light falloff. Grease Pencil doesn't import lighting or fog.
 - Mirrors. Strokes drawn with a mirror are imported as ordinary strokes.

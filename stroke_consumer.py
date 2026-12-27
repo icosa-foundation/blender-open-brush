@@ -25,6 +25,9 @@ class BaseStrokeConsumer:
         try:
             while True:
                 command = self.stroke_queue.get_nowait()
+                if not isinstance(command, str):
+                    bpy.context.scene.openbrush_settings.last_error = "Enable Open Brush Importer for JSON or binary"
+                    continue
                 self.decode_command(command)
                 if self.path_ready:
                     self.process_current_path()

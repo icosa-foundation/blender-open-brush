@@ -113,6 +113,75 @@ class StreamTest(unittest.TestCase):
         self.assertAlmostEqual(size, .8)
         self.assertAlmostEqual(scale, 10.)
 
+    def test_minimal_json_and_full_post(self):
+        wire = addon.stroke_wire
+        from urllib.request import Request
+        minimal = dict(brush="Ink", size=.5, color=[1, 0, 0], points=[[0, 0, 0], [1, 0, 0], [2, 1, 0]])
+        with socketserver.TCPServer(('127.0.0.1', 0), addon.RequestHandler) as server:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{server.server_address[1]}/"
+                request = Request(url, data=json.dumps(minimal).encode(),
+                                  headers={'Content-Type': 'application/json; charset=utf-8'})
+                with urlopen(request, timeout=3) as response:
+                    self.assertEqual(response.status, 200)
+                stroke = wire.decode(json.dumps(minimal).encode(), wire.JSON)[0].stroke(addon.importer())
+                stroke.color = (1., 0., 0., .75)
+                stroke.scale = 10.
+                stroke.seed = -314
+                stroke.timestamps[:] = [0, 200, 4000000000]
+                for binary in (True, False):
+                    self.assertEqual(wire.post_stroke(url, stroke, binary=binary, compress=True), 200)
+            finally:
+                server.shutdown()
+                thread.join()
+        gp = self.drain()
+        self.assertEqual(gp.data.materials[0].openbrush.brush, 'Ink')
+        at = gp.data.layers[0].frames[0].drawing.attributes
+        for name, expected in [('seed', [0, -314, -314]), ('alpha', [1, .75, .75]), ('scale', [1, 10, 10])]:
+            self.assertEqual([v.value for v in at['open_brush_' + name].data], expected)
+        times = [v.value % 2**32 for v in at['open_brush_time_ms'].data]
+        self.assertEqual(times, [0, 16, 32] + [0, 200, 4000000000] * 2)
+
+    def test_binary_layout_and_validation(self):
+        wire = addon.stroke_wire
+        minimal = dict(brush=DOTS, size=.5, color=[1, 0, 0], points=[[0, 0, 0], [1, 2, 3, .25]])
+        stroke = wire.decode(json.dumps(minimal).encode(), wire.JSON)[0].stroke(addon.importer())
+        data = wire.encode(stroke, binary=True, sequence=7)
+        self.assertEqual(len(data), 56 + 36 * 2)
+        self.assertEqual(data[:12], bytes.fromhex('4f425331 07000000 f9f91c6a'))
+        a, b = wire.decode(data + data, wire.BINARY)
+        self.assertEqual(a.brush, DOTS)
+        self.assertEqual(b.points['pressure'][-1], .25)
+        for bad in (data[:-1], data + data[:20], b'OBS2' + data[4:], data[:52] + b'\\xff' * 4 + data[56:]):
+            with self.assertRaises(ValueError):
+                wire.decode(bad, wire.BINARY)
+        for value in (float('nan'), float('inf'), -1):
+            with self.assertRaises(ValueError):
+                wire.decode(json.dumps(dict(minimal, size=value)).encode(), wire.JSON)
+
+    def test_negotiation(self):
+        from types import SimpleNamespace
+        prefs = SimpleNamespace(stroke_format='AUTO', callback_host='localhost', compress_strokes=True)
+        with patch('urllib.request.urlopen') as get:
+            reply = get.return_value.__enter__.return_value
+            reply.read.return_value = b'unknown query'
+            self.assertEqual(addon.registration_command('http://localhost', prefs, True)[1], 'TEXT')
+            reply.read.return_value = b'OBS1'
+            cmd, fmt = addon.registration_command('http://localhost', prefs, True)
+            self.assertEqual(fmt, 'BINARY')
+            self.assertTrue(cmd.endswith(',true'))
+            prefs.stroke_format = 'JSON'
+            prefs.compress_strokes = False
+            cmd, fmt = addon.registration_command('http://localhost', prefs, True)
+            self.assertTrue(cmd.startswith('listenfor.strokes.json='))
+            self.assertTrue(cmd.endswith(',false'))
+            prefs.stroke_format = 'TEXT'
+            get.reset_mock()
+            self.assertEqual(addon.registration_command('http://localhost', prefs, True)[1], 'TEXT')
+            get.assert_not_called()
+
     def test_standalone(self):
         with patch.object(addon, 'importer', return_value=None):
             self.assertIsInstance(addon.get_stroke_consumer(), addon.GreasePencilStrokeConsumer)

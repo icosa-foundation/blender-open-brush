@@ -7,6 +7,7 @@ import bpy
 import threading
 import json
 import http.server
+import zlib
 import socketserver
 import queue
 import importlib
@@ -15,6 +16,7 @@ from bpy.props import EnumProperty, StringProperty, IntProperty
 from bpy.types import AddonPreferences, PropertyGroup
 
 # Import the module with a distinct name to avoid conflict
+from . import stroke_wire
 from . import stroke_consumer as stroke_consumer_module
 from . import grease_pencil_stroke_consumer as gp_consumer_module
 from . import curve_stroke_consumer as curve_consumer_module
@@ -104,6 +106,15 @@ class OpenBrushAddonPreferences(AddonPreferences):
         ],
         default='HTTP_LISTENER',
     )
+    stroke_format: EnumProperty(
+        name="Stroke Format",
+        items=[('AUTO', "Auto", "Prefer binary when both the sender and importer support it"),
+               ('BINARY', "Binary", "Fixed OBS1 records with complete stroke metadata"),
+               ('JSON', "JSON", "One self-contained stroke per POST"),
+               ('TEXT', "Legacy Text", "Separate brush and path commands")],
+        default='AUTO')
+    compress_strokes: bpy.props.BoolProperty(
+        name="Gzip", description="Compress stroke POSTs of 4 KiB or more", default=True)
     client_id: StringProperty(
         name="Client ID",
         description="Unique identifier sent to Open Brush when registering in Poll mode",
@@ -145,6 +156,9 @@ class OpenBrushAddonPreferences(AddonPreferences):
             row = col.row(align=True)
             row.prop(self, "listener_port", text="Port")
             row.enabled = httpd is None
+            col.prop(self, "stroke_format")
+            if self.stroke_format != 'TEXT':
+                col.prop(self, "compress_strokes")
 
             layout.separator()
 
@@ -209,24 +223,35 @@ class RequestHandler(http.server.SimpleHTTPRequestHandler):
             print(f"[OpenBrush] Raw body ({len(raw_body)} bytes): {raw_body}")
 
     def do_POST(self):
-        """Handles POST requests with URL-encoded stroke data."""
+        """Accept one JSON stroke, an OBS1 batch or the legacy form body."""
         try:
-            content_length = int(self.headers.get('Content-Length', 0))
-            raw_body = self.rfile.read(content_length)
-            self._log_raw('POST', raw_body)
-            decoded_data = unquote_plus(raw_body.decode('utf-8'))
-            stroke_queue.put(decoded_data)
-            result = {'status': 'queued'}
-        except Exception as e:
-            print(f"[OpenBrush] POST error: {e}")
-            import traceback
-            traceback.print_exc()
-            result = {'status': 'error', 'message': str(e)}
-
+            length = int(self.headers.get('Content-Length', 0))
+            if length <= 0 or length > stroke_wire.LIMIT:
+                self.send_error(413 if length > stroke_wire.LIMIT else 400)
+                return
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError("Truncated request")
+            content_type = self.headers.get_content_type()
+            if content_type in (stroke_wire.BINARY, stroke_wire.JSON):
+                self._log_raw('POST')
+                encoding = self.headers.get("Content-Encoding", "identity").strip().lower()
+                # Parse and validate the entire batch before queuing any part of it.
+                for packet in stroke_wire.decode(body, content_type, encoding):
+                    stroke_queue.put(packet)
+            else:
+                self._log_raw('POST', body)
+                stroke_queue.put(unquote_plus(body.decode('utf-8')))
+        except (ValueError, TypeError, KeyError, OverflowError, OSError, EOFError,
+                zlib.error, RecursionError) as exc:
+            if log_incoming:
+                print(f"[OpenBrush] Invalid stroke POST: {exc}")
+            self.send_error(400, "Invalid stroke POST")
+            return
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
-        self.wfile.write(json.dumps(result).encode('utf-8'))
+        self.wfile.write(b'{"status":"queued"}')
 
     def do_GET(self):
         """Handles GET requests with URL parameters."""
@@ -344,6 +369,34 @@ class HTTP_LISTENER_OT_toggle(bpy.types.Operator):
 
         return {'FINISHED'}
 
+def registration_command(base_url, prefs, available):
+    """Negotiate once per HTTP callback. The old API returns 'unknown query'."""
+    import urllib.request
+    import urllib.error
+    fmt = prefs.stroke_format
+    if not available:
+        if fmt not in ('AUTO', 'TEXT'):
+            raise ValueError("Enable or update Open Brush Importer for JSON or binary")
+        fmt = 'TEXT'
+    if fmt != 'TEXT':
+        try:
+            with urllib.request.urlopen(base_url + "?query.strokes.format", timeout=3) as response:
+                supported = response.read(64).strip() == b'OBS1'
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (400, 404):
+                raise
+            supported = False
+        if fmt == 'AUTO':
+            fmt = 'BINARY' if supported else 'TEXT'
+        elif not supported:
+            raise ValueError("This Open Brush build needs Legacy Text. Choose Auto or update Open Brush")
+    callback = f"http://{prefs.callback_host}:{active_listener_port}/"
+    if fmt == 'TEXT':
+        return 'listenfor.strokes=' + callback, fmt
+    gzip = str(prefs.compress_strokes).lower()
+    return f"listenfor.strokes.{fmt.lower()}={callback},{gzip}", fmt
+
+
 class HTTP_LISTENER_OT_register(bpy.types.Operator):
     bl_idname = "http_listener.register"
     bl_label = "Register with Open Brush"
@@ -356,21 +409,17 @@ class HTTP_LISTENER_OT_register(bpy.types.Operator):
             ob_host = prefs.openbrush_host
             ob_port = prefs.openbrush_port
 
+            base_url = f"http://{ob_host}:{ob_port}/api/v1"
             if prefs.connection_mode == 'HTTP_LISTENER':
-                param = f"http://{prefs.callback_host}:{active_listener_port}/"
+                command, fmt = registration_command(base_url, prefs, importer() is not None)
             else:
                 if not prefs.client_id:
                     prefs.client_id = _generate_client_id()
-                param = f"{prefs.client_id},true"
+                command, fmt = f"listenfor.strokes={prefs.client_id},true", 'TEXT'
 
-            url = f"http://{ob_host}:{ob_port}/api/v1?listenfor.strokes={param}"
-            response = urllib.request.urlopen(url, timeout=5)
-            
-            if response.status == 200:
-                self.report({'INFO'}, "Successfully registered with Open Brush")
-            else:
-                self.report({'WARNING'}, f"Open Brush responded with status {response.status}")
-            
+            with urllib.request.urlopen(base_url + '?' + command, timeout=5) as response:
+                self.report({'INFO'}, f"Registered with Open Brush ({fmt})")
+            return {'FINISHED'}
         except urllib.error.URLError as e:
             if hasattr(e, 'reason'):
                 self.report({'ERROR'}, f"Failed to connect to Open Brush: {e.reason}")
@@ -381,7 +430,7 @@ class HTTP_LISTENER_OT_register(bpy.types.Operator):
         except Exception as e:
             self.report({'ERROR'}, f"Unexpected error: {str(e)}")
         
-        return {'FINISHED'}
+        return {'CANCELLED'}
 
 class HTTP_LISTENER_OT_generate_client_id(bpy.types.Operator):
     bl_idname = "http_listener.generate_client_id"

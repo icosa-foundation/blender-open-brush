@@ -17,7 +17,7 @@ Stream your Open Brush drawings directly into Blender in real-time! Choose Greas
 ## Requirements
 
 - **Blender 5.0 or later**
-- **Open Brush** running locally or on a reachable device
+- **Open Brush** running locally or on a reachable device, or your own sender
 - Windows, macOS, or Linux
 
 ## Installation
@@ -84,14 +84,83 @@ Live batches append to a dedicated stream object. Grease Pencil uses the current
 Mesh adds one object per brush in each batch without regenerating earlier meshes.
 Curves use a single color per stroke and Blender's path orientation.
 
-### Stroke data
+### Stroke format
 
-Use an Open Brush build with [PR 1262](https://github.com/icosa-foundation/open-brush/pull/1262)
-for absolute widths on scaled canvases. The connector keeps pointer orientation, pressure, RGB,
-positions and width. It estimates canvas scale from the slider and absolute width.
-During playback the transmitted slider is itself scaled, so the original scale can be ambiguous.
-The protocol omits seeds and timestamps. The connector derives a stable seed from the path
-and assigns 16 ms per point. Random particles and timing can differ from a saved sketch.
+With **HTTP Listener** selected, choose **Stroke Format** in the extension preferences,
+then register again. **Auto** asks Open Brush once whether it supports OBS1. It requests
+binary if both the Open Brush build and the importer support it, otherwise legacy text.
+Choose JSON for easy inspection. Gzip is negotiated separately and applies to new POSTs
+of at least 4096 bytes. Polling remains text-only.
+
+**Legacy Text** retains the original commands and works without the importer.
+[PR 1262](https://github.com/icosa-foundation/open-brush/pull/1262) added absolute widths.
+Older builds without absolute widths cannot reliably reproduce scaled strokes.
+Text omits the seed and clock, so the connector estimates scale, derives a seed from the path
+and uses 16 ms per point. The new formats preserve these values directly.
+
+### Send a stroke
+
+Start the Blender listener and enable the importer. A sender needs no registration.
+This example draws a red Ink stroke in Blender.
+
+```sh
+curl http://127.0.0.1:8080/ -H 'Content-Type: application/json' \
+  -d '{"brush":"Ink","color":[1,0,0],"size":0.5,"points":[[0,0,0],[1,0,0],[2,1,0]]}'
+```
+
+To draw in an updated Open Brush build, send the same POST to
+`http://127.0.0.1:40074/api/v1/strokes`. A successful response means queued for the main
+thread. A brush name must resolve in the receiving app. Use the brush GUID for portability.
+For example, from Python, `stroke_wire.post_stroke(url, stroke, binary=True, compress=True)`
+sends one importer `SketchStroke` in its own coordinate space. Apply layer transforms first
+when sending a drawing in scene space. Both formats use a single color per stroke.
+
+| JSON field | Meaning |
+| --- | --- |
+| `brush` | Name or GUID |
+| `color` | sRGB [r,g,b] or [r,g,b,a] in 0–1. Alpha defaults to 1 |
+| `size` | Positive pointer width in Open Brush units. One unit is 0.1 m |
+| `scale` | Optional positive multiplier, default 1. Canvas width equals size × scale |
+| `seed` | Optional signed 32-bit integer, default 0 |
+| `points` | At least two points in left-handed, Y-up canvas space |
+| `sequence` | Optional diagnostic counter, without deduplication or reordering |
+
+A point can be `[x,y,z]`, `[x,y,z,pressure]` or `[x,y,z,qx,qy,qz,qw,pressure,time_ms]`.
+The quaternion form can omit the last one or two entries. Defaults are identity rotation,
+pressure 1 and 16 ms per point from zero. Timestamps are unsigned 32-bit sketch milliseconds.
+
+### Receive strokes
+
+Register a callback with one GET to Open Brush. Replace the callback address with one
+reachable from the device. A new registration for the same URL replaces the previous format.
+
+```text
+/api/v1?listenfor.strokes.json=http://localhost:8080/
+/api/v1?listenfor.strokes.binary=http://localhost:8080/,true
+/api/v1?listenfor.strokes=http://localhost:8080/
+```
+
+The optional trailing `,true` enables gzip for JSON or binary. Decode gzip only when
+`Content-Encoding: gzip` is present. JSON sends one object per POST. Binary can concatenate
+records in a single POST for playback. Both receivers limit decoded bodies to 16 MiB and
+binary batches to 4096 records. Delivery is best effort. A slow callback can lose strokes
+when its 16 MiB queue fills. There is no automatic retry.
+
+### OBS1 binary layout
+
+Use `Content-Type: application/vnd.openbrush.strokes`. All fields are little-endian with
+no padding. Python's `struct` layouts are `<4sI16s6fiI` for the 56-byte header and
+`<8fI` for each 36-byte point.
+
+| Offset | Field |
+| --- | --- |
+| 0 | Four ASCII bytes `OBS1` |
+| 4 | Sequence, uint32. Use 0 if unused |
+| 8 | Brush GUID, 16 bytes in .NET Guid.ToByteArray order (Python UUID.bytes_le) |
+| 24 | R, G, B, A, size, scale as six float32 values |
+| 48 | Seed, int32 |
+| 52 | Point count, uint32 |
+| 56 | Points in full JSON order, eight float32 values and a uint32 timestamp each |
 
 ## Troubleshooting
 
@@ -140,7 +209,7 @@ the Blender computer's LAN address on your trusted network.
 
 ### Data Flow
 
-1. Open Brush sends stroke data via HTTP POST/GET
+1. Open Brush sends JSON or binary via POST, or legacy commands via GET or POST
 2. HTTP server queues the data
 3. Blender timer processes queue every 0.1 seconds
 4. Stroke consumer creates Blender objects with appropriate properties

@@ -10,6 +10,7 @@ from mathutils import Euler
 
 from .brush_sizes import BRUSH_SIZES, DEFAULT_BRUSH_SIZE
 from .stroke_consumer import BaseStrokeConsumer
+from .stroke_wire import Packet
 
 
 def importer():
@@ -99,6 +100,9 @@ class ImportStrokeConsumer(BaseStrokeConsumer):
                 command = self.stroke_queue.get_nowait()
             except queue.Empty:
                 break
+            if isinstance(command, Packet):
+                batch.append(command.stroke(api))
+                continue
             self.decode_command(command)
             if self.path_ready:
                 self.path_ready = False

@@ -32,7 +32,7 @@ class ImportResult:
 
 def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
                 playback='OFF', use_paths=False, use_models=True, use_images=True, use_text=True, media_library="",
-                open_brush=False) -> ImportResult:
+                open_brush=False, use_sky=True) -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -61,6 +61,8 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
         result = ImportResult(root, count - empty, skipped + empty, substitute_count=substitutes)
     else:
         result = ImportResult(create_grease_pencil(context, name, layers, timing), count, skipped)
+        if open_brush and use_sky:
+            create_world(context.scene, result.object, *settings(metadata))
     widgets = Widgets(context, result.object, layers, filepath, media_library)
     if use_models:
         widgets.models(metadata.get('ModelIndex'))

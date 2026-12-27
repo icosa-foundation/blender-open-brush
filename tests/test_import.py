@@ -303,6 +303,23 @@ class MeshImportTest(ImportTestCase):
         self.assertEqual(root.type, 'EMPTY')
         return root, {ob.name.partition('.')[0]: ob for ob in root.children}
 
+    def test_gp_sky_uses_the_world_gradient_without_adding_lamps(self):
+        scene = bpy.context.scene
+        original = scene.world
+        self.addCleanup(setattr, scene, "world", original)
+        write_tilt(self.path, [stroke(0, line())], Environment={
+            "GradientColors": [[12, 17, 20, 255], [133, 186, 254, 255]],
+            "GradientSkew": IDENTITY,
+        })
+        addon.import_tilt(bpy.context, self.path, open_brush=True, use_sky=False)
+        self.assertEqual(scene.world, original)
+        result = addon.import_tilt(bpy.context, self.path, open_brush=True)
+        self.assertFalse(result.object.children)
+        nodes = scene.world.node_tree.nodes
+        axis = next(n for n in nodes if n.get("open_brush_sky_axis"))
+        self.assertVector(axis.inputs[1].default_value, (0, 0, 1))
+        self.assertTrue(any(n.get("open_brush_sky_ramp") for n in nodes))
+
     def test_engine_selection(self):
         render = bpy.context.scene.render
         self.addCleanup(setattr, render, "engine", render.engine)

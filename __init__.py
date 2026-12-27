@@ -61,6 +61,11 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         name="Media Library", subtype='DIR_PATH',
         description="Folder containing Models and Images. Leave blank for the sketch's or user's Media Library",
     )
+    use_sky: BoolProperty(
+        name="Import Sky",
+        description="Use the sketch's sky and ambient color as the scene World",
+        default=True,
+    )
     use_lights: BoolProperty(
         name="Import Lights",
         description="Import lights, ambient color and sky from the sketch or its environment preset. "
@@ -120,6 +125,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.layout.prop(self, "use_lights")
             self.layout.prop(self, "use_fog")
             self.layout.prop(self, "use_glow")
+        elif open_brush:
+            self.layout.prop(self, "use_sky")
 
         self.layout.prop(self, "playback")
         self.layout.prop(self, "use_camera")
@@ -144,7 +151,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             return {'CANCELLED'}
         try:
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
-                                 open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights,
+                                 open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights, use_sky=self.use_sky,
                                  use_camera=self.use_camera, use_fog=self.use_fog,
                                  use_models=self.use_models, use_images=self.use_images,
                                  playback=self.playback, use_paths=self.use_paths, use_text=self.use_text, media_library=self.media_library)

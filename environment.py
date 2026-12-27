@@ -57,6 +57,9 @@ def create_world(scene, root, lights, env):
             axis = skew @ axis
         coords = node('TexCoord', -1250, -220)
         dot = node('VectorMath', -1040, -220)
+        # Mark the sky nodes for the Open Brush renderer, which reads their
+        # values without running Blender's World shader.
+        dot["open_brush_sky_axis"] = True
         dot.operation = 'DOT_PRODUCT'
         dot.inputs[1].default_value = axis.xzy
         link = tree.links.new
@@ -66,6 +69,7 @@ def create_world(scene, root, lights, env):
         link(dot.outputs['Value'], factor.inputs[0])
         factor.inputs[1].default_value = factor.inputs[2].default_value = 0.5
         ramp = node('ValToRGB', -620, -220)
+        ramp["open_brush_sky_ramp"] = True
         ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = sky
         # Open Brush interpolates in sRGB. Sample the curve in linear space
         # so Blender's ramp doesn't brighten the middle of the gradient.

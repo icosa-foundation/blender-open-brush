@@ -7,6 +7,7 @@ The mesh needs the attributes listed in the README.
 """
 
 import bpy
+import numpy as np
 
 from . import brushes
 from .brushes import DATA, SHELLS, compile_motion, compile_surface, find_brush, load_brushes
@@ -15,6 +16,7 @@ from .nodes import NodeWriter
 
 COLOR, UV = "Col", "UVMap"
 _MARK = 'open_brush'
+_CORNER = "open_brush_corner"
 _SHELL = "open_brush_shell"
 _MAX_GLOW = 10  # Open Brush goes into the thousands, but that would light up everything nearby in Cycles
 
@@ -191,7 +193,9 @@ def get_material(name_or_guid):
         return None
     for material in bpy.data.materials:
         if material.get(_MARK) == name and material.library is None:
-            return material
+            # A saved file can contain the older camera-driven particle setup.
+            if not brushes.is_particle(name) or material.get(_CORNER):
+                return material
     brush, surface = load_brushes()[name], compile_surface(name)
     material = bpy.data.materials.new(f"OpenBrush_{name}")
     material[_MARK] = name
@@ -216,11 +220,44 @@ def get_material(name_or_guid):
             w.connect(surface.alpha, node.inputs[0])
         tree.links.new(shader, node.inputs[2])
         shader = node.outputs[0]
-    tree.links.new(shader, w.new('ShaderNodeOutputMaterial', 33).inputs['Surface'])
+    output = w.new('ShaderNodeOutputMaterial', 33)
+    tree.links.new(shader, output.inputs['Surface'])
+    if brushes.is_particle(name):
+        material[_CORNER] = True
+        material.displacement_method = 'BOTH'
+        _billboard(w, output)
     material.surface_render_method = 'BLENDED' if additive else 'DITHERED'
     material.use_backface_culling = not brush['double_sided'] and name not in SHELLS
     material.diffuse_color = (0.8, 0.8, 0.8, 1)
     return material
+
+
+def _billboard(w, output):
+    """Replace the fixed XZ corner with a camera-facing one, leaving animation intact."""
+    def transform(value, source, target, kind, depth):
+        node = w.new('ShaderNodeVectorTransform', depth, vector_type=kind,
+                     convert_from=source, convert_to=target)
+        w.connect(value, node.inputs[0])
+        return node.outputs[0]
+
+    def math(op, a, b, depth):
+        node = w.new('ShaderNodeVectorMath', depth, operation=op)
+        w.connect(a, node.inputs[0])
+        if b is not None:
+            w.connect(b, node.inputs['Scale'] if op == 'SCALE' else node.inputs[1])
+        return node.outputs[0]
+
+    # Match Open Brush's per-particle basis in object space, including camera roll.
+    eye = transform((0, 0, 0), 'CAMERA', 'OBJECT', 'POINT', 15)
+    vertical = transform((0, 1, 0), 'CAMERA', 'OBJECT', 'VECTOR', 15)
+    forward = math('SUBTRACT', _shader_attribute('normal_data')(w), eye, 16)
+    right = math('NORMALIZE', math('CROSS_PRODUCT', forward, vertical, 17), None, 18)
+    up = math('NORMALIZE', math('CROSS_PRODUCT', right, forward, 19), None, 20)
+    corner = _shader_attribute(_CORNER)(w)
+    x, _, z = _split(w, corner)
+    facing = math('ADD', math('SCALE', right, x, 21), math('SCALE', up, z, 21), 22)
+    delta = math('SUBTRACT', facing, corner, 23)
+    w.connect(transform(delta, 'OBJECT', 'WORLD', 'VECTOR', 24), output.inputs['Displacement'])
 
 
 def _shell_shader(w, colored, visible):
@@ -267,21 +304,6 @@ def _geometry_color(w):
     return node.outputs
 
 
-def _camera(w):
-    info = next((n for n in w.tree.nodes if n.bl_idname == 'GeometryNodeObjectInfo'), None)
-    if info is None:
-        info = w.new('GeometryNodeObjectInfo', transform_space='RELATIVE')
-        w.tree.links.new(w.new('GeometryNodeInputActiveCamera').outputs[0], info.inputs['Object'])
-    return info
-
-
-def _camera_up(w):
-    node = w.new('FunctionNodeRotateVector')
-    node.inputs['Vector'].default_value = (0, 1, 0)
-    w.tree.links.new(_camera(w).outputs['Rotation'], node.inputs['Rotation'])
-    return _y_up(w, node.outputs[0])
-
-
 _MOTION_SOURCES = {
     'color': _geometry_color,
     'uv': lambda w: _split(w, _attribute(w, UV).outputs['Attribute']),
@@ -292,8 +314,6 @@ _MOTION_SOURCES = {
     'position': lambda w: _y_up(w, w.new('GeometryNodeInputPosition').outputs[0]),
     'normal': _normal,
     'vertex': lambda w: [w.new('GeometryNodeInputIndex').outputs[0]],
-    'camera_position': lambda w: _y_up(w, _camera(w).outputs['Location']),
-    'camera_up': _camera_up,
 }
 
 
@@ -305,7 +325,8 @@ def get_motion(name_or_guid, baked=False):
     label = f"{name} (baked)" if baked and name not in SHELLS else name
     for group in bpy.data.node_groups:
         if group.bl_idname == 'GeometryNodeTree' and group.get('open_brush_motion') == label and group.library is None:
-            return group
+            if not brushes.is_particle(name) or group.get(_CORNER):
+                return group
     group = bpy.data.node_groups.new(f"OpenBrush_{label}", 'GeometryNodeTree')
     group['open_brush_motion'] = label
     group.is_modifier = True
@@ -322,7 +343,15 @@ def get_motion(name_or_guid, baked=False):
         for motion in motions:
             x, y, z = motion.position
             move = w.new('GeometryNodeSetPosition', 35)
-            group.links.new(start.outputs[0], move.inputs['Geometry'])
+            geometry = start.outputs[0]
+            if motion.corner is not None:
+                group[_CORNER] = True
+                store = w.new('GeometryNodeStoreNamedAttribute', 34, data_type='FLOAT_VECTOR', domain='POINT')
+                store.inputs['Name'].default_value = _CORNER
+                w.connect(geometry, store.inputs['Geometry'])
+                w.connect(w.combine(motion.corner[0], ZERO, motion.corner[1]), store.inputs['Value'])
+                geometry = store.outputs[0]
+            group.links.new(geometry, move.inputs['Geometry'])
             w.connect(w.combine(x, make('mul', z, const(-1)), y), move.inputs['Position'])
             results.append(move.outputs[0])
     if len(results) > 1:
@@ -358,6 +387,18 @@ def apply_brush(ob, name_or_guid, baked=False) -> bool:
     material = get_material(name_or_guid)
     if material is None:
         return False
+    if brushes.is_particle(find_brush(name_or_guid)):
+        # A corner can move by a full diameter. Expand EEVEE's culling bounds
+        # for the largest particle sharing this material.
+        centers = ob.data.attributes.get('normal_data')
+        if centers and centers.domain == 'POINT' and centers.data_type == 'FLOAT_VECTOR':
+            offsets = np.empty((len(ob.data.vertices), 3), dtype=np.float32)
+            positions = np.empty_like(offsets)
+            ob.data.vertices.foreach_get('co', offsets.ravel())
+            centers.data.foreach_get('vector', positions.ravel())
+            offsets -= positions
+            radius = np.linalg.norm(offsets, axis=1).max(initial=0)
+            material.max_vertex_displacement = max(material.max_vertex_displacement, 2 * float(radius))
     ob.data.materials.clear()
     ob.data.materials.append(material)
     motion = get_motion(name_or_guid, baked)

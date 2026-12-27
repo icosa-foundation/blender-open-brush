@@ -107,7 +107,7 @@ Use Rendered shading with compositing enabled or render the scene to see it.
 For the closest match:
 
 - Set the view transform to **Standard** (Render Properties > Color Management).
-- Look through the scene's camera. Particles turn to face it.
+- Use Rendered shading in EEVEE. Particles face the current view as you orbit. Solid shading shows the flat quads.
 - Play the timeline to see brushes move.
 - Turn on **Glow** in the import options, so bright brushes spread light. It adds a Glare node to the scene's
   compositing, which affects everything in the scene. To see it in the viewport, turn on Compositor in the

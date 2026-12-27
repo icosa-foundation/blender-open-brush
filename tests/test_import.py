@@ -382,6 +382,35 @@ class MeshImportTest(ImportTestCase):
                     bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
                 self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)
 
+    def test_eevee_additive_boost_is_local_and_adjustable(self):
+        from open_brush_importer.shared.open_brush_materials.build import get_material
+        highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"
+        points = line((0, R, 0, R), count=20)
+        write_tilt(self.path, [stroke(0, points), stroke(1, points)], BrushIndex=[highlighter, INK])
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
+        original = get_material(highlighter)
+        transform = scene.view_settings.view_transform
+        for boost in (0., 1.):
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', render_engine=addon.EEVEE,
+                                      additive_boost=boost, use_lights=False)
+            root = bpy.context.object
+            mats = {o.data["open_brush_guid"]: o.active_material for o in root.children if o.type == 'MESH'}
+            self.assertEqual(scene.view_settings.view_transform, transform)
+            self.assertEqual(mats[INK], get_material(INK))
+            self.assertEqual(get_material(highlighter), original)
+            if not boost:
+                self.assertEqual(mats[highlighter], original)
+                self.assertNotIn("Additive Boost", root)
+                continue
+            tree = mats[highlighter].node_tree
+            mix = next(n for n in tree.nodes if n.label == "Additive Boost")
+            for value in (1., .4, 0.):
+                root["Additive Boost"] = value
+                root.update_tag()
+                bpy.context.view_layer.update()
+                self.assertAlmostEqual(mix.inputs[0].default_value, value)
+
     def test_mesh_upgrades_only_identical_brushes(self):
         old_ink = "c0012095-3ffd-4040-8ee1-fc180d346eaa"
         old_flat = "55303bc4-c749-4a72-98d9-d23e68e76e18"

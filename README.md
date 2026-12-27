@@ -83,6 +83,12 @@ the empty they are parented to.
 For EEVEE and Cycles, materials are Open Brush's own shaders, turned into Blender nodes by
 [blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials).
 
+**Additive Boost** (Mesh + EEVEE) brightens additive brush emission to approximate Open Brush's
+gamma-space overlaps. Leave it at zero for normal linear addition. If you import with a nonzero
+value, select the sketch's parent empty and adjust **Object Properties → Custom Properties →
+Additive Boost** from 0 to 1. Single strokes on black can become too bright. This adjustment
+is independent of Glow and stays on the imported materials if you switch renderers.
+
 **Import Lights** is on by default. It adds Sun lights, placed lights and a new World with the ambient
 color and sky gradient. Saved lighting and environment settings override the bundled preset defaults.
 The visible sky and ambient lighting are separate. Existing lights still contribute, so remove the

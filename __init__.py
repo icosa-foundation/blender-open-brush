@@ -5,9 +5,10 @@ import struct
 import zipfile
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
+from .additive import boost_additive
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
 from .importer import MeshesUnavailable, import_tilt
@@ -87,6 +88,12 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         description="Add depth fog to the scene compositor using the sketch's environment settings",
         default=False,
     )
+    additive_boost: FloatProperty(
+        name="Additive Boost",
+        description="Brighten additive brushes to approximate Open Brush overlaps. "
+                    "Can overbrighten strokes on black. Adjust on the imported root object",
+        min=0, max=1, default=0,
+    )
     use_glow: BoolProperty(
         name="Glow",
         description="Make bright brushes glow, by adding a Glare node to this scene's compositing. "
@@ -124,6 +131,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         if self.import_as == 'MESH':
             self.layout.prop(self, "use_lights")
             self.layout.prop(self, "use_fog")
+            if self._engine(context) == EEVEE:
+                self.layout.prop(self, "additive_boost", slider=True)
             self.layout.prop(self, "use_glow")
         elif open_brush:
             self.layout.prop(self, "use_lights", text="Ambient and Directional Lights")
@@ -163,6 +172,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.report({'ERROR'}, f"Couldn't read {self.filepath}: {e}")
             return {'CANCELLED'}
 
+        if self.import_as == 'MESH' and engine == EEVEE and self.additive_boost:
+            boost_additive(result.object, self.additive_boost)
         if context.mode == 'OBJECT':
             for ob in context.selected_objects:
                 ob.select_set(False)

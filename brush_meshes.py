@@ -224,7 +224,7 @@ def _describe(library, guid):
     return library.find(FALLBACK_BRUSH), "Unknown", True
 
 
-def create_meshes(context, name, layers, library, timing=None, open_brush=False):
+def create_meshes(context, name, layers, library, timing=None, open_brush=False, *, target=None, live=False, additive_boost=None):
     """Creates an empty with a mesh for each brush on each layer, in a collection for each layer.
 
     Returns (the empty, number of strokes that made nothing visible, number drawn with a substitute brush).
@@ -232,7 +232,8 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
     empty_count = substitute_count = done = 0
     total = max(1, sum(len(layer.strokes) for layer in layers))
     built = []
-    context.window_manager.progress_begin(0, 100)
+    if not live:
+        context.window_manager.progress_begin(0, 100)
     try:
         for layer in layers:
             builders = {}
@@ -250,20 +251,29 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
                         builder.add_mesh_data(mesh_data, stroke)
                         substitute_count += substitute
                 done += 1
-                context.window_manager.progress_update(100 * done // total)
+                if not live:
+                    context.window_manager.progress_update(100 * done // total)
             built.append((layer, builders))
     finally:
-        context.window_manager.progress_end()
+        if not live:
+            context.window_manager.progress_end()
 
-    root = bpy.data.objects.new(name, None)
-    collection = bpy.data.collections.new(name)
-    context.collection.children.link(collection)
-    collection.objects.link(root)
+    root = target
+    if root is None:
+        root = bpy.data.objects.new(name, None)
+        collection = bpy.data.collections.new(name)
+        context.collection.children.link(collection)
+        collection.objects.link(root)
+    else:
+        collection = root.users_collection[0]
     double_sided = {}
+    created = []
     for layer, builders in built:
-        layer_collection = bpy.data.collections.new(layer.name)
-        collection.children.link(layer_collection)
-        layer_collection.hide_viewport = layer_collection.hide_render = not layer.visible
+        layer_collection = collection
+        if not live:
+            layer_collection = bpy.data.collections.new(layer.name)
+            collection.children.link(layer_collection)
+            layer_collection.hide_viewport = layer_collection.hide_render = not layer.visible
         for brush_name, (builder, guid) in builders.items():
             if not builder.vertex_count:
                 continue
@@ -297,4 +307,8 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
                         mod.show_render = mod.show_viewport = False
             ob.parent = root
             layer_collection.objects.link(ob)
+            created.append(ob)
+    if additive_boost is not None and not open_brush:
+        from .additive import boost_additive
+        boost_additive(root, additive_boost, library, created, live)
     return root, empty_count, substitute_count

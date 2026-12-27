@@ -1,4 +1,4 @@
-"""Import Open Brush and Tilt Brush sketches (.tilt) as Grease Pencil or meshes."""
+"""Import Open Brush and Tilt Brush sketches (.tilt) as Grease Pencil, meshes or curves."""
 
 import importlib.util
 import struct
@@ -8,6 +8,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
+from .pipeline import GEOMETRIES, ENGINES, EEVEE
 from .additive import MAX_BOOST
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
@@ -16,7 +17,14 @@ from .shared.open_brush_materials.glow import add_glow
 from .shared.tilt import BadTilt
 
 
-EEVEE = 'BLENDER_EEVEE' if bpy.app.version >= (5, 0, 0) else 'BLENDER_EEVEE_NEXT'
+def engine_error(geometry, engine):
+    if (geometry == 'MESH' or engine == RENDER_ENGINE) and not find_render_engine_package():
+        return "Enable the Open Brush Render Engine add-on"
+    if engine == RENDER_ENGINE and not _has_wgpu():
+        return "Install wgpu in the Open Brush Render Engine preferences"
+    if engine == 'CYCLES' and not hasattr(bpy.context.scene, "cycles"):
+        return "Enable the Cycles render engine"
+    return ""
 
 
 def _has_wgpu():
@@ -33,11 +41,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
     filter_glob: StringProperty(default="*.tilt", options={'HIDDEN'})
     import_as: EnumProperty(
         name="Import As",
-        items=[
-            ('GREASE_PENCIL', "Grease Pencil", "Strokes that can be edited, or rendered with the Open Brush Render Engine"),
-            ('MESH', "Mesh", "The real shape of each brush. "
-                             "Needs the Open Brush Render Engine add-on to be enabled"),
-        ],
+        items=GEOMETRIES,
         default='GREASE_PENCIL',
     )
     playback: EnumProperty(
@@ -102,12 +106,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
     )
     render_engine: EnumProperty(
         name="Render Engine",
-        items=[
-            ('CURRENT', "Keep Current", "Leave the scene's render engine unchanged"),
-            (EEVEE, "EEVEE", "Use Blender's real-time renderer"),
-            ('CYCLES', "Cycles", "Use Blender's path tracer"),
-            (RENDER_ENGINE, "Open Brush", "Use the Open Brush add-on and wgpu for brush shaders"),
-        ],
+        items=ENGINES,
         default='CURRENT',
         description="Choose the render engine for the entire scene",
     )
@@ -120,14 +119,12 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         return RENDER_ENGINE if self.use_render_engine else context.scene.render.engine
 
     def draw(self, context):
-        available = find_render_engine_package() is not None
         self.layout.prop(self, "import_as")
         self.layout.prop(self, "render_engine")
         open_brush = self._engine(context) == RENDER_ENGINE
-        if (self.import_as == 'MESH' or open_brush) and not available:
-            self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
-        elif open_brush and not _has_wgpu():
-            self.layout.label(text="Install wgpu in Open Brush preferences", icon='ERROR')
+        error = engine_error(self.import_as, self._engine(context))
+        if error:
+            self.layout.label(text=error, icon='ERROR')
         if self.import_as == 'MESH':
             self.layout.prop(self, "use_lights")
             self.layout.prop(self, "use_fog")
@@ -138,7 +135,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.layout.prop(self, "use_lights", text="Ambient and Directional Lights")
             self.layout.prop(self, "use_sky")
 
-        self.layout.prop(self, "playback")
+        if self.import_as != "CURVE":
+            self.layout.prop(self, "playback")
         self.layout.prop(self, "use_camera")
         self.layout.prop(self, "use_paths")
         self.layout.prop(self, "use_models")
@@ -149,18 +147,12 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
 
     def execute(self, context):
         engine = self._engine(context)
-        if engine == RENDER_ENGINE:
-            if not find_render_engine_package():
-                self.report({'ERROR'}, "Enable the Open Brush Render Engine add-on")
-                return {'CANCELLED'}
-            if not _has_wgpu():
-                self.report({'ERROR'}, "Install wgpu in the Open Brush Render Engine preferences")
-                return {'CANCELLED'}
-        if engine == 'CYCLES' and not hasattr(context.scene, "cycles"):
-            self.report({'ERROR'}, "Enable the Cycles render engine")
+        error = engine_error(self.import_as, engine)
+        if error:
+            self.report({'ERROR'}, error)
             return {'CANCELLED'}
         try:
-            result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
+            result = import_tilt(context, self.filepath, geometry=self.import_as,
                                  additive_boost=self.additive_boost if engine == EEVEE else None,
                                  open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights, use_sky=self.use_sky,
                                  use_camera=self.use_camera, use_fog=self.use_fog,

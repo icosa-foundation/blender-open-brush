@@ -355,7 +355,7 @@ class MeshImportTest(ImportTestCase):
         self.addCleanup(setattr, render, "engine", render.engine)
         write_tilt(self.path, [stroke(5, line((0, R, 0, R), count=10))])
         with mock.patch.object(addon, "_has_wgpu", return_value=True):
-            for mode in ("GREASE_PENCIL", "MESH"):
+            for mode in ("GREASE_PENCIL", "MESH", "CURVE"):
                 for engine in ("OPENBRUSH", addon.EEVEE, "CYCLES", "CURRENT"):
                     previous = render.engine
                     if engine == "CYCLES" and not hasattr(bpy.context.scene, "cycles"):
@@ -370,14 +370,62 @@ class MeshImportTest(ImportTestCase):
                         self.assertEqual(obj.data["open_brush_guid"], ELECTRICITY)
                         self.assertEqual(obj.modifiers[0].show_render, render.engine != "OPENBRUSH")
                         self.assertEqual(obj.modifiers[0].show_viewport, render.engine != "OPENBRUSH")
+                    elif mode == 'CURVE':
+                        self.assertEqual(ob.children[0].type, 'CURVE')
                     else:
                         self.assertEqual(ob.type, 'GREASEPENCIL')
+
+    def test_stream_appends_replay_data_without_replacing_edits(self):
+        write_tilt(self.path, [stroke(0, line(count=10), size=0.5, scale=2)])
+        layer = addon.pipeline.Layer("Live")
+        layer.strokes = addon.importer.read_tilt(self.path)[0][0].strokes
+        stream = addon.pipeline.stream_strokes
+        root, _, _ = stream(bpy.context, layer.strokes, 'GREASE_PENCIL', 'CURRENT')
+        root.name = "Edited stream"
+        drawing = root.data.layers[0].frames[0].drawing
+        drawing.attributes["radius"].data[0].value = 0.77
+        layer.strokes[0].seed = 812
+        same, _, _ = stream(bpy.context, layer.strokes, 'GREASE_PENCIL', 'CURRENT')
+        self.assertEqual(root, same)
+        self.assertAlmostEqual(drawing.attributes["radius"].data[0].value, 0.77)
+        self.assertAlmostEqual(drawing.attributes["radius"].data[10].value, 0.025)
+        self.assertEqual([x.value for x in drawing.attributes["open_brush_seed"].data], [0, 812])
+        self.assertEqual(drawing.attributes["open_brush_time_ms"].data[19].value, 90)
+        self.assertEqual(drawing.attributes["open_brush_scale"].data[1].value, 2)
+
+    def test_stream_reuses_particle_material_and_keeps_previous_geometry(self):
+        dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
+        write_tilt(self.path, [stroke(0, line(count=20))], BrushIndex=[dots])
+        strokes = addon.importer.read_tilt(self.path)[0][0].strokes
+        stream = addon.pipeline.stream_strokes
+        render = bpy.context.scene.render
+        self.addCleanup(setattr, render, 'engine', render.engine)
+        root, _, _ = stream(bpy.context, strokes, 'MESH', addon.EEVEE, 1)
+        first, = root.children
+        original = first.data
+        first.location.x = 3
+        self.assertEqual(first.active_material.displacement_method, 'BOTH')
+        same, _, _ = stream(bpy.context, strokes, 'MESH', addon.EEVEE, 1)
+        self.assertEqual(same, root)
+        self.assertEqual(len(root.children), 2)
+        self.assertEqual(first.data, original)
+        self.assertEqual(first.location.x, 3)
+        self.assertEqual(len({o.active_material for o in root.children}), 1)
+
+    def test_curves_keep_width_and_distinct_colours(self):
+        root = self.load([stroke(0, line(), scale=2), stroke(0, line(), color=(0, 1, 0, 1))],
+                         import_as='CURVE')
+        self.assertEqual(len(root.children), 2)
+        self.assertEqual({tuple(c.active_material.diffuse_color) for c in root.children},
+                         {(1, 0, 0, 1), (0, 1, 0, 1)})
+        widths = sorted(c.data.splines[0].points[0].radius * c.data.bevel_depth for c in root.children)
+        self.assertVector(widths, [0.025, 0.05])
 
     def test_missing_wgpu_does_not_partially_import(self):
         write_tilt(self.path, [stroke(0, line())])
         before = len(bpy.data.objects), bpy.context.scene.render.engine
         with mock.patch.object(addon, "_has_wgpu", return_value=False):
-            for mode in ("GREASE_PENCIL", "MESH"):
+            for mode in ("GREASE_PENCIL", "MESH", "CURVE"):
                 with self.assertRaisesRegex(RuntimeError, "wgpu"):
                     bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
                 self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)

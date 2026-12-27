@@ -1,6 +1,6 @@
 # Open Brush Importer for Blender
 
-Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender, as Grease Pencil or as meshes.
+Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender, as Grease Pencil, meshes or curves.
 Sketches exported as glTF get their real brush materials too.
 
 ## Install
@@ -15,7 +15,7 @@ Needs Blender 4.5 or later.
 
 **File > Import > Open Brush (.tilt)**
 
-Choose **Import As** (Grease Pencil or Mesh) and **Render Engine** independently.
+Choose **Import As** (Grease Pencil, Mesh or Curves) and **Render Engine** independently.
 **Keep Current** leaves the scene unchanged. Choosing **EEVEE**, **Cycles** or **Open Brush**
 changes the engine for the whole scene after a successful import.
 
@@ -23,12 +23,17 @@ changes the engine for the whole scene after a successful import.
 | --- | --- | --- |
 | Grease Pencil | Editable colored lines | Editable strokes replayed with brush geometry and WGSL shaders |
 | Mesh | Blender meshes with node materials and motion modifiers | Indexed brush meshes with WGSL shaders and GPU particle animation |
+| Curves | Editable 3D poly splines with bevels | Brush shaders on the editable paths |
+
+The [Open Brush Blender Connector](https://github.com/icosa-foundation/openbrush-blender-connector)
+uses the same creation code when both extensions are enabled. Live batches append to the scene
+without loading a sketch environment.
 
 For Mesh or Open Brush rendering, enable the [Open Brush Render Engine add-on with shared stroke replay](https://github.com/andybak/open_brush_blender/tree/stroke-normals).
 Only Open Brush rendering needs **Install GPU Support (wgpu)** in its preferences.
 Reimport older sketches to get the recorded stroke attributes and mesh shader data.
 
-Sketches are imported at life size. Hidden layers stay hidden. Both modes offer **Thumbnail Camera**.
+Sketches are imported at life size. Hidden layers stay hidden. All modes offer **Thumbnail Camera**.
 Turn it on to add a camera at the saved thumbnail viewpoint and make it active. The importer keeps the
 render dimensions. For a square thumbnail, use a square render to compare framing. Open Brush doesn't
 save the lens here, so the camera uses its default 80° vertical field of view. Adjust the camera lens
@@ -69,6 +74,12 @@ under **Open Brush**. A later lighting import replaces the scene's two brush lig
 One Grease Pencil object holds a layer for each Open Brush layer. Recorded pressure, timing,
 size, scale and seed let the engine use the same brush generator as Mesh. Editing a radius or
 converting to a fitted curve switches that stroke to Blender's evaluated widths.
+
+### Curves
+
+One 3D poly spline per stroke with pressure-dependent radius and the first point's color.
+Curves use Blender's path orientation and do not include recorded stroke playback.
+Choose Grease Pencil or Mesh to preserve pointer orientation and per-point colors.
 
 ### Mesh
 

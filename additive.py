@@ -88,9 +88,9 @@ def _boost_material(source, root, paired):
     return material
 
 
-def boost_additive(root, strength, library):
+def boost_additive(root, strength, library, objects=None, live=False):
     variants = {}
-    for obj in root.children:
+    for obj in (root.children if objects is None else objects):
         if obj.type != 'MESH' or not obj.active_material:
             continue
         source = obj.active_material
@@ -102,11 +102,22 @@ def boost_additive(root, strength, library):
         # only quad strips generate matching front and rear faces here.
         paired = bool(desc and desc.prefab_class.startswith("QuadStrip") and desc.m_RenderBackfaces
                       and not desc.m_BackfaceHueShift and brush["double_sided"])
-        if not variants:
+        if BOOST not in root:
             root[BOOST] = float(strength)
             root.id_properties_ui(BOOST).update(min=0., max=MAX_BOOST, default=0.,
                 description="Zero keeps only the ribbon correction. Values above one also multiply emission")
         key = (source, paired)
         if key not in variants:
-            variants[key] = _boost_material(source, root, paired)
-        obj.active_material = variants[key]
+            # A live stream adds batches over many timer ticks. Reuse the
+            # driven material without touching previously received objects.
+            cache_key = "ob_add_" + obj.data["open_brush_guid"]
+            variant = root.get(cache_key) if live else None
+            if not isinstance(variant, bpy.types.Material):
+                variant = _boost_material(source, root, paired)
+                if live:
+                    root[cache_key] = variant
+            variants[key] = variant
+        variant = variants[key]
+        if source.max_vertex_displacement > variant.max_vertex_displacement:
+            variant.max_vertex_displacement = source.max_vertex_displacement
+        obj.active_material = variant

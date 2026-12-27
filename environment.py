@@ -42,6 +42,7 @@ def create_world(scene, root, lights, env):
     tree = world.node_tree
     bg = next(n for n in tree.nodes if n.type == 'BACKGROUND')
     if ambient:
+        bg["open_brush_ambient"] = True
         world.color = ambient[:3]
         bg.inputs['Color'].default_value = ambient
     if sky and all(sky):
@@ -83,6 +84,7 @@ def create_world(scene, root, lights, env):
         # Keep the visible sky independent of the ambient illumination.
         path = node('LightPath', -850, 350)
         mix = node('MixRGB', -220, 50)
+        mix["open_brush_ambient"] = True
         mix.inputs[1].default_value = bg.inputs['Color'].default_value
         link(path.outputs['Is Camera Ray'], mix.inputs[0])
         link(ramp.outputs[0], mix.inputs[2])

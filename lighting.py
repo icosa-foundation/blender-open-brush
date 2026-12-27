@@ -20,8 +20,7 @@ def _light(root, name, kind, color, energy, pose, collection=None):
     data = bpy.data.lights.new(root.name + " " + name, kind)
     data.color = tuple(c / strength for c in rgb)
     data.energy = energy * strength
-    attach(root, data, pose, collection)
-    return data
+    return attach(root, data, pose, collection)
 
 
 def _shadow_resolution(root):
@@ -32,8 +31,14 @@ def _shadow_resolution(root):
     return max(0.001, span / 2048)
 
 
-def import_lights(root, lights, widgets, layers):
+def import_lights(scene, root, lights, widgets, layers):
+    # Store object references so edits and renames survive, and later imports
+    # replace the two brush roles without picking up unrelated scene lights.
+    scene["open_brush_lighting"] = True
     for key in ("Shadow", "NoShadow"):
+        role = "open_brush_sun_" + key
+        if role in scene:
+            del scene[role]
         entry = lights.get(key)
         if not isinstance(entry, dict):
             continue
@@ -43,6 +48,8 @@ def import_lights(root, lights, widgets, layers):
             # Color includes intensity. Lambertian reflectance divides irradiance by pi.
             sun = _light(root, key, 'SUN', color, math.pi, rot.to_matrix().to_4x4())
             if sun:
+                scene[role] = sun
+                sun = sun.data
                 sun.use_shadow = key == "Shadow"
                 if sun.use_shadow and hasattr(sun, "shadow_maximum_resolution"):
                     sun.shadow_maximum_resolution = _shadow_resolution(root)
@@ -70,9 +77,10 @@ def import_lights(root, lights, widgets, layers):
             pose = layer_pose @ pose
         # Approximate punctual intensity with an inverse-square source in metres.
         power = math.pi if kind == 'SUN' else 4 * math.pi * UNITS_TO_METERS ** 2
-        data = _light(root, kind.title(), kind, color, intensity * power, pose, collection)
-        if not data or kind == 'SUN':
+        obj = _light(root, kind.title(), kind, color, intensity * power, pose, collection)
+        if not obj or kind == 'SUN':
             continue
+        data = obj.data
         distance = entry.get('Range')
         if isinstance(distance, (float, int)) and 0 < distance < 1e10:
             data.use_custom_distance = True

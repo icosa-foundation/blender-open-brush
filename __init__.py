@@ -63,7 +63,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
     )
     use_sky: BoolProperty(
         name="Import Sky",
-        description="Use the sketch's sky and ambient color as the scene World",
+        description="Use the sketch's sky gradient as the scene World",
         default=True,
     )
     use_lights: BoolProperty(
@@ -126,6 +126,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.layout.prop(self, "use_fog")
             self.layout.prop(self, "use_glow")
         elif open_brush:
+            self.layout.prop(self, "use_lights", text="Ambient and Directional Lights")
             self.layout.prop(self, "use_sky")
 
         self.layout.prop(self, "playback")

@@ -54,15 +54,20 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
         root, empty, substitutes = create_meshes(context, name, layers, library, timing, open_brush)
         lights, environment = settings(metadata)
         if use_lights:
-            import_lights(root, lights, metadata.get('LightIndex'), layers)
+            import_lights(context.scene, root, lights, metadata.get('LightIndex'), layers)
             create_world(context.scene, root, lights, environment)
         if use_fog:
             add_fog(context, environment)
         result = ImportResult(root, count - empty, skipped + empty, substitute_count=substitutes)
     else:
         result = ImportResult(create_grease_pencil(context, name, layers, timing), count, skipped)
-        if open_brush and use_sky:
-            create_world(context.scene, result.object, *settings(metadata))
+        if open_brush:
+            lights, environment = settings(metadata)
+            if use_lights:
+                import_lights(context.scene, result.object, lights, None, layers)
+            if use_sky or use_lights:
+                create_world(context.scene, result.object, lights if use_lights else {},
+                             environment if use_sky else {})
     widgets = Widgets(context, result.object, layers, filepath, media_library)
     if use_models:
         widgets.models(metadata.get('ModelIndex'))

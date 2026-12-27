@@ -311,7 +311,7 @@ class MeshImportTest(ImportTestCase):
             "GradientColors": [[12, 17, 20, 255], [133, 186, 254, 255]],
             "GradientSkew": IDENTITY,
         })
-        addon.import_tilt(bpy.context, self.path, open_brush=True, use_sky=False)
+        addon.import_tilt(bpy.context, self.path, open_brush=True, use_sky=False, use_lights=False)
         self.assertEqual(scene.world, original)
         result = addon.import_tilt(bpy.context, self.path, open_brush=True)
         self.assertFalse(result.object.children)
@@ -319,6 +319,25 @@ class MeshImportTest(ImportTestCase):
         axis = next(n for n in nodes if n.get("open_brush_sky_axis"))
         self.assertVector(axis.inputs[1].default_value, (0, 0, 1))
         self.assertTrue(any(n.get("open_brush_sky_ramp") for n in nodes))
+
+    def test_gp_suns_keep_roles_after_rename_and_ignore_placed_lights(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, "world", scene.world)
+        lights = {"Ambient": [128, 128, 128],
+                  "Shadow": {"Color": [1, 0, 0], "Orientation": IDENTITY},
+                  "NoShadow": {"Color": [0, 1, 0], "Orientation": IDENTITY}}
+        write_tilt(self.path, [stroke(0, line())], lights=lights)
+        gp = addon.import_tilt(bpy.context, self.path, open_brush=True).object
+        main = scene["open_brush_sun_Shadow"]
+        main.name = "Key"
+        self.assertEqual(scene["open_brush_sun_Shadow"], main)
+        self.assertTrue(main.data.use_shadow)
+        self.assertFalse(scene["open_brush_sun_NoShadow"].data.use_shadow)
+        self.assertEqual(len(gp.children), 2)
+        lights["Shadow"]["Color"] = [0, 0, 0]
+        write_tilt(self.path, [stroke(0, line())], lights=lights)
+        addon.import_tilt(bpy.context, self.path, open_brush=True)
+        self.assertNotIn("open_brush_sun_Shadow", scene)
 
     def test_engine_selection(self):
         render = bpy.context.scene.render

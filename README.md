@@ -83,12 +83,17 @@ the empty they are parented to.
 For EEVEE and Cycles, materials are Open Brush's own shaders, turned into Blender nodes by
 [blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials).
 
-**Additive Boost** (Mesh + EEVEE) brightens additive brush emission to approximate Open Brush's
-gamma-space overlaps. Leave it at zero for normal linear addition. If you import with a nonzero
-value, select the sketch's parent empty and adjust **Object Properties → Custom Properties →
+**Additive ribbons in EEVEE** can draw the same colour twice in Open Brush, once per face.
+When the importer merges those faces on a quad strip, it combines the two matching contributions
+in sRGB before converting to linear light. Particles and tubes skip this step.
+
+**Additive Boost** adjusts how bright separate strokes look when they overlap. EEVEE adds
+them in linear light, so the result can still be too dark. Try 1 for overlapping strokes or
+0 (the default) for single strokes on black. Both settings keep the ribbon face correction.
+Select the sketch's parent empty and adjust **Object Properties → Custom Properties →
 Additive Boost** from 0 to 4. Up to 1, it lifts low and middle values. Above 1 it also multiplies
-emission by the slider value. Strong boosts can wash out overlaps and strokes on black. This adjustment
-is independent of Glow and stays on the imported materials if you switch renderers.
+emission by the slider value. Strong boosts can wash out strokes on black. These changes are
+independent of Glow and stay on the imported materials if you switch renderers.
 
 **Import Lights** is on by default. It adds Sun lights, placed lights and a new World with the ambient
 color and sky gradient. Saved lighting and environment settings override the bundled preset defaults.

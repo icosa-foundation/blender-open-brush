@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import bpy
 
+from .additive import boost_additive
 from .brush_meshes import BrushLibrary, create_meshes, find_render_engine_package
 from .camera_paths import import_paths
 from .grease_pencil import create_grease_pencil
@@ -32,7 +33,7 @@ class ImportResult:
 
 def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=False, use_fog=False,
                 playback='OFF', use_paths=False, use_models=True, use_images=True, use_text=True, media_library="",
-                open_brush=False, use_sky=True) -> ImportResult:
+                open_brush=False, use_sky=True, additive_boost=None) -> ImportResult:
     library = None
     if as_mesh:
         package = find_render_engine_package()
@@ -52,6 +53,8 @@ def import_tilt(context, filepath, as_mesh=False, use_lights=True, use_camera=Fa
     timing = Playback(context.scene, layers, playback) if playback != 'OFF' else None
     if as_mesh:
         root, empty, substitutes = create_meshes(context, name, layers, library, timing, open_brush)
+        if additive_boost is not None and not open_brush:
+            boost_additive(root, additive_boost, library)
         lights, environment = settings(metadata)
         if use_lights:
             import_lights(context.scene, root, lights, metadata.get('LightIndex'), layers)

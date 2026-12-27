@@ -8,7 +8,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
-from .additive import MAX_BOOST, boost_additive
+from .additive import MAX_BOOST
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
 from .importer import MeshesUnavailable, import_tilt
@@ -161,6 +161,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             return {'CANCELLED'}
         try:
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
+                                 additive_boost=self.additive_boost if engine == EEVEE else None,
                                  open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights, use_sky=self.use_sky,
                                  use_camera=self.use_camera, use_fog=self.use_fog,
                                  use_models=self.use_models, use_images=self.use_images,
@@ -172,8 +173,6 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.report({'ERROR'}, f"Couldn't read {self.filepath}: {e}")
             return {'CANCELLED'}
 
-        if self.import_as == 'MESH' and engine == EEVEE and self.additive_boost:
-            boost_additive(result.object, self.additive_boost)
         if context.mode == 'OBJECT':
             for ob in context.selected_objects:
                 ob.select_set(False)

@@ -386,7 +386,8 @@ class MeshImportTest(ImportTestCase):
         from open_brush_importer.shared.open_brush_materials.build import get_material
         highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"
         points = line((0, R, 0, R), count=20)
-        write_tilt(self.path, [stroke(0, points), stroke(1, points)], BrushIndex=[highlighter, INK])
+        dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
+        write_tilt(self.path, [stroke(i, points) for i in range(3)], BrushIndex=[highlighter, INK, dots])
         scene = bpy.context.scene
         self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
         original = get_material(highlighter)
@@ -399,11 +400,16 @@ class MeshImportTest(ImportTestCase):
             self.assertEqual(scene.view_settings.view_transform, transform)
             self.assertEqual(mats[INK], get_material(INK))
             self.assertEqual(get_material(highlighter), original)
-            if not boost:
-                self.assertEqual(mats[highlighter], original)
-                self.assertNotIn("Additive Boost", root)
-                continue
+            self.assertEqual(root["Additive Boost"], boost)
+            self.assertNotEqual(mats[highlighter], original)
             tree = mats[highlighter].node_tree
+            # Dots also has m_RenderBackfaces set, but has no duplicate ribbon faces.
+            def paired_nodes(material):
+                return [n for n in material.node_tree.nodes
+                        if n.type == 'GROUP' and n.node_tree.get('open_brush_ribbon_faces')]
+            self.assertEqual(len(paired_nodes(mats[highlighter])), 1)
+            self.assertFalse(paired_nodes(mats[dots]))
+            self.assertFalse(paired_nodes(original))
             mix = next(n for n in tree.nodes if n.label == "Additive Boost")
             strength = next(n for n in tree.nodes if n.type == 'EMISSION').inputs['Strength']
             for value in (2.5, 4., 1., .4, 0.):

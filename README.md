@@ -15,6 +15,19 @@ Needs Blender 4.5 or later.
 
 **File > Import > Open Brush (.tilt)**
 
+Choose **Import As** (Grease Pencil or Mesh) and **Render Engine** independently.
+**Keep Current** leaves the scene unchanged. Choosing **EEVEE**, **Cycles** or **Open Brush**
+changes the engine for the whole scene after a successful import.
+
+| Import As | EEVEE or Cycles | Open Brush |
+| --- | --- | --- |
+| Grease Pencil | Editable colored lines | Editable strokes replayed with brush geometry and WGSL shaders |
+| Mesh | Blender meshes with node materials and motion modifiers | Indexed brush meshes with WGSL shaders and GPU particle animation |
+
+For Mesh or Open Brush rendering, enable the [Open Brush Render Engine add-on with shared stroke replay](https://github.com/andybak/open_brush_blender/tree/stroke-normals).
+Only Open Brush rendering needs **Install GPU Support (wgpu)** in its preferences.
+Reimport older sketches to get the recorded stroke attributes and mesh shader data.
+
 Sketches are imported at life size. Hidden layers stay hidden. Both modes offer **Thumbnail Camera**.
 Turn it on to add a camera at the saved thumbnail viewpoint and make it active. The importer keeps the
 render dimensions. For a square thumbnail, use a square render to compare framing. Open Brush doesn't
@@ -47,20 +60,21 @@ Text layout is approximate. Outlines and image extrusion aren't reproduced.
 
 ### Grease Pencil
 
-One Grease Pencil object, with a Grease Pencil layer for each Open Brush layer. Use this to edit strokes, or to
-render with the [Open Brush Render Engine](https://github.com/n1ckfg/open_brush_blender) add-on, which draws
-them with the real brushes. If it's enabled, the import options can switch the scene to it. In other render
-engines, strokes look like plain colored lines.
+One Grease Pencil object holds a layer for each Open Brush layer. Recorded pressure, timing,
+size, scale and seed let the engine use the same brush generator as Mesh. Editing a radius or
+converting to a fitted curve switches that stroke to Blender's evaluated widths.
 
 ### Mesh
 
-The real shape of each brush, for Eevee and Cycles. This also needs the Open Brush Render Engine add-on to be
-enabled, because it makes the shapes, but not its GPU support.
+For Open Brush rendering, the importer keeps both sides of brush ribbons and disables the
+Blender brush motion modifiers. The WGSL shaders handle that motion. Playback stays enabled
+if selected. If you change between native and Open Brush rendering later, reimport the mesh
+with the target engine selected to get the corresponding faces and modifiers.
 
 You get a collection for each layer, holding one mesh and material for each brush. Move the whole sketch with
 the empty they are parented to.
 
-Materials are Open Brush's own shaders, turned into Blender nodes by
+For EEVEE and Cycles, materials are Open Brush's own shaders, turned into Blender nodes by
 [blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials).
 
 **Import Lights** is on by default. It adds Sun lights, placed lights and a new World with the ambient

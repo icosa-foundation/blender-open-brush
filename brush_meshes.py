@@ -75,7 +75,8 @@ class _MeshBuilder:
         self.vertex_count = 0
         self.stroke_count = 0
         self.vertices, self.triangles, self.strokes, self.colors, self.uvs, self.normals = [], [], [], [], [], []
-        self.extras = {}  # name: list of arrays
+        self.extras = {}
+        self.semantics = {}
 
     def _direction(self, vectors) -> np.ndarray:
         return (np.asarray(vectors, dtype=float) @ self.layer.rotation.T)[:, _SWAP]
@@ -133,6 +134,7 @@ class _MeshBuilder:
             semantic = layout.get_texcoord_info(i).semantic.name
             if i == 0 and semantic in ("XyIsUv", "XyIsUvZIsDistance", "Unspecified"):
                 uvs = np.asarray(data)[:, :2]
+            self.semantics[f"texcoord{i}"] = semantic
             if i > 0 or data.shape[1] > 2:
                 extras[f"texcoord{i}"] = self._convert(data, semantic)
         normals = None
@@ -140,6 +142,7 @@ class _MeshBuilder:
             if layout.normalSemantic.name in ("Unspecified", "UnitlessVector"):
                 normals = self._direction(mesh.normals)
             else:
+                self.semantics["normal_data"] = layout.normalSemantic.name
                 extras["normal_data"] = self._convert(mesh.normals, layout.normalSemantic.name)
         if mesh.tangents is not None:
             extras["tangent"] = self._convert(mesh.tangents, "UnitlessVector")
@@ -162,11 +165,17 @@ class _MeshBuilder:
         is_first = first[groups.ravel()] == np.arange(len(triangles))
         return has_area & is_first
 
-    def create_mesh(self, name) -> bpy.types.Mesh:
+    def create_mesh(self, name, keep_backfaces=False) -> bpy.types.Mesh:
         vertices = np.concatenate(self.vertices)
         triangles = np.concatenate(self.triangles)
         colors = np.concatenate(self.colors)
-        triangles = triangles[self._kept_triangles(vertices, triangles)]
+        if not keep_backfaces:
+            triangles = triangles[self._kept_triangles(vertices, triangles)]
+        else:
+            # WGSL shaders cull by winding and use both sets of brush normals.
+            # Keep coincident front/back faces, dropping only collapsed indices.
+            a, b, c = triangles.T
+            triangles = triangles[(a != b) & (a != c) & (b != c)]
         used, triangles = np.unique(triangles, return_inverse=True)
         triangles = triangles.reshape(-1, 3)
 
@@ -208,7 +217,7 @@ def _describe(library, guid):
     return library.find(FALLBACK_BRUSH), "Unknown", True
 
 
-def create_meshes(context, name, layers, library, timing=None):
+def create_meshes(context, name, layers, library, timing=None, open_brush=False):
     """Creates an empty with a mesh for each brush on each layer, in a collection for each layer.
 
     Returns (the empty, number of strokes that made nothing visible, number drawn with a substitute brush).
@@ -249,12 +258,20 @@ def create_meshes(context, name, layers, library, timing=None):
         for brush_name, (builder, guid) in builders.items():
             if not builder.vertex_count:
                 continue
-            mesh = builder.create_mesh(brush_name)
+            mesh = builder.create_mesh(brush_name, keep_backfaces=open_brush)
             ob = bpy.data.objects.new(brush_name, mesh)
             if timing:
                 timing.add_modifier(ob)
             if not apply_brush(ob, guid):
                 apply_brush(ob, FALLBACK_BRUSH)
+            # wgpu uses the indexed vertices and shader inputs directly. Running
+            # Blender's matching motion modifier too would animate the brush twice.
+            mesh["open_brush_guid"] = FALLBACK_BRUSH if brush_name == "Unknown" else guid or FALLBACK_BRUSH
+            mesh["open_brush_semantics"] = builder.semantics
+            if open_brush:
+                for mod in ob.modifiers:
+                    if mod.type == 'NODES' and mod.node_group and mod.node_group.get("open_brush_motion"):
+                        mod.show_render = mod.show_viewport = False
             ob.parent = root
             layer_collection.objects.link(ob)
     return root, empty_count, substitute_count

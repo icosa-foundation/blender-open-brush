@@ -303,6 +303,67 @@ class MeshImportTest(ImportTestCase):
         self.assertEqual(root.type, 'EMPTY')
         return root, {ob.name.partition('.')[0]: ob for ob in root.children}
 
+    def test_engine_selection(self):
+        render = bpy.context.scene.render
+        self.addCleanup(setattr, render, "engine", render.engine)
+        write_tilt(self.path, [stroke(5, line((0, R, 0, R), count=10))])
+        with mock.patch.object(addon, "_has_wgpu", return_value=True):
+            for mode in ("GREASE_PENCIL", "MESH"):
+                for engine in ("OPENBRUSH", addon.EEVEE, "CYCLES", "CURRENT"):
+                    previous = render.engine
+                    if engine == "CYCLES" and not hasattr(bpy.context.scene, "cycles"):
+                        continue
+                    result = bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode,
+                                                       render_engine=engine, use_lights=False)
+                    self.assertEqual(result, {'FINISHED'})
+                    self.assertEqual(render.engine, previous if engine == 'CURRENT' else engine)
+                    ob = bpy.context.object
+                    if mode == "MESH":
+                        obj = ob.children[0]
+                        self.assertEqual(obj.data["open_brush_guid"], ELECTRICITY)
+                        self.assertEqual(obj.modifiers[0].show_render, render.engine != "OPENBRUSH")
+                        self.assertEqual(obj.modifiers[0].show_viewport, render.engine != "OPENBRUSH")
+                    else:
+                        self.assertEqual(ob.type, 'GREASEPENCIL')
+
+    def test_missing_wgpu_does_not_partially_import(self):
+        write_tilt(self.path, [stroke(0, line())])
+        before = len(bpy.data.objects), bpy.context.scene.render.engine
+        with mock.patch.object(addon, "_has_wgpu", return_value=False):
+            for mode in ("GREASE_PENCIL", "MESH"):
+                with self.assertRaisesRegex(RuntimeError, "wgpu"):
+                    bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
+                self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)
+
+    def test_mesh_and_gp_replay_dots(self):
+        dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
+        points = [((i * 0.5, 0, 0), IDENTITY, 0.3 + i * 0.01) for i in range(40)]
+        write_tilt(self.path, [stroke(0, points, size=0.5, scale=2)], BrushIndex=[dots])
+        ctx = bpy.context
+        gp = addon.import_tilt(ctx, self.path).object
+        root = addon.import_tilt(ctx, self.path, as_mesh=True, open_brush=True, use_lights=False).object
+        graph = ctx.evaluated_depsgraph_get()
+        sg = self.engine.scene_graph
+        st = self.engine.engine.frame_settings(ctx.scene)
+        def capture():
+            obj = gp.evaluated_get(graph)
+            return sg._capture_gp_object(obj, np.eye(4), graph, ctx.view_layer.name).layers[0][0]
+        record = capture()
+        self.assertEqual(record.recorded.timestamps[-1], 390)
+        mesh = sg._capture_mesh(root.children[0].evaluated_get(graph), np.eye(4), {})
+        items = self.engine.strokes
+        a = items._gp_stroke_items(record, gp.name, None, st, 0)[0]
+        b = items._mesh_surface_items(mesh, st)[0]
+        self.assertEqual(a.descriptor.brush_guid, dots)
+        self.assertEqual(b.descriptor.brush_guid, dots)
+        for attr in ("vertices", "normals", "uv0", "uv1", "triangles"):
+            np.testing.assert_allclose(getattr(a.mesh, attr), getattr(b.mesh, attr), atol=1e-5, err_msg=attr)
+        drawing = gp.data.layers[0].frames[0].drawing
+        drawing.attributes["radius"].data[0].value *= 2
+        gp.data.update_tag()
+        ctx.view_layer.update()
+        self.assertFalse(hasattr(capture(), "recorded"))
+
     def test_quill_ribbon(self):
         _, meshes = self.load_meshes([stroke(2, line((0, R, 0, R)), size=2, color=(0, 1, 0, 0.5))])
         mesh = meshes["QuillRibbon"].data

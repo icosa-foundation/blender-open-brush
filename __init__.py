@@ -1,5 +1,6 @@
 """Import Open Brush and Tilt Brush sketches (.tilt) as Grease Pencil or meshes."""
 
+import importlib.util
 import struct
 import zipfile
 
@@ -14,6 +15,13 @@ from .shared.open_brush_materials.glow import add_glow
 from .shared.tilt import BadTilt
 
 
+EEVEE = 'BLENDER_EEVEE' if bpy.app.version >= (5, 0, 0) else 'BLENDER_EEVEE_NEXT'
+
+
+def _has_wgpu():
+    return importlib.util.find_spec("wgpu") is not None
+
+
 class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
     """Import the brush strokes from an Open Brush or Tilt Brush sketch"""
     bl_idname = "import_scene.tilt"
@@ -26,7 +34,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         name="Import As",
         items=[
             ('GREASE_PENCIL', "Grease Pencil", "Strokes that can be edited, or rendered with the Open Brush Render Engine"),
-            ('MESH', "Mesh", "The real shape of each brush, for Eevee and Cycles. "
+            ('MESH', "Mesh", "The real shape of each brush. "
                              "Needs the Open Brush Render Engine add-on to be enabled"),
         ],
         default='GREASE_PENCIL',
@@ -80,25 +88,38 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
                     "This affects everything in the scene",
         default=False,
     )
-    use_render_engine: BoolProperty(
-        name="Use Open Brush Render Engine",
-        description="Set this scene to render with the Open Brush Render Engine add-on",
-        default=False,
+    render_engine: EnumProperty(
+        name="Render Engine",
+        items=[
+            ('CURRENT', "Keep Current", "Leave the scene's render engine unchanged"),
+            (EEVEE, "EEVEE", "Use Blender's real-time renderer"),
+            ('CYCLES', "Cycles", "Use Blender's path tracer"),
+            (RENDER_ENGINE, "Open Brush", "Use the Open Brush add-on and wgpu for brush shaders"),
+        ],
+        default='CURRENT',
+        description="Choose the render engine for the entire scene",
     )
+    # Existing Python callers passed this flag before the engine menu was added.
+    use_render_engine: BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
+
+    def _engine(self, context):
+        if self.render_engine != 'CURRENT':
+            return self.render_engine
+        return RENDER_ENGINE if self.use_render_engine else context.scene.render.engine
 
     def draw(self, context):
         available = find_render_engine_package() is not None
         self.layout.prop(self, "import_as")
-        if self.import_as == 'GREASE_PENCIL':
-            row = self.layout.row()
-            row.enabled = available
-            row.prop(self, "use_render_engine")
-        else:
+        self.layout.prop(self, "render_engine")
+        open_brush = self._engine(context) == RENDER_ENGINE
+        if (self.import_as == 'MESH' or open_brush) and not available:
+            self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
+        elif open_brush and not _has_wgpu():
+            self.layout.label(text="Install wgpu in Open Brush preferences", icon='ERROR')
+        if self.import_as == 'MESH':
             self.layout.prop(self, "use_lights")
             self.layout.prop(self, "use_fog")
             self.layout.prop(self, "use_glow")
-            if not available:
-                self.layout.label(text="Enable the Open Brush Render Engine add-on", icon='ERROR')
 
         self.layout.prop(self, "playback")
         self.layout.prop(self, "use_camera")
@@ -110,9 +131,21 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
             self.layout.prop(self, "media_library")
 
     def execute(self, context):
+        engine = self._engine(context)
+        if engine == RENDER_ENGINE:
+            if not find_render_engine_package():
+                self.report({'ERROR'}, "Enable the Open Brush Render Engine add-on")
+                return {'CANCELLED'}
+            if not _has_wgpu():
+                self.report({'ERROR'}, "Install wgpu in the Open Brush Render Engine preferences")
+                return {'CANCELLED'}
+        if engine == 'CYCLES' and not hasattr(context.scene, "cycles"):
+            self.report({'ERROR'}, "Enable the Cycles render engine")
+            return {'CANCELLED'}
         try:
             result = import_tilt(context, self.filepath, as_mesh=self.import_as == 'MESH',
-                                 use_lights=self.use_lights, use_camera=self.use_camera, use_fog=self.use_fog,
+                                 open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights,
+                                 use_camera=self.use_camera, use_fog=self.use_fog,
                                  use_models=self.use_models, use_images=self.use_images,
                                  playback=self.playback, use_paths=self.use_paths, use_text=self.use_text, media_library=self.media_library)
         except MeshesUnavailable as e:
@@ -127,8 +160,8 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
                 ob.select_set(False)
             result.object.select_set(True)
             context.view_layer.objects.active = result.object
-        if self.import_as == 'GREASE_PENCIL' and self.use_render_engine and find_render_engine_package():
-            context.scene.render.engine = RENDER_ENGINE
+        if engine != context.scene.render.engine:
+            context.scene.render.engine = engine
         if self.import_as == 'MESH' and self.use_glow:
             add_glow(context.scene)
 

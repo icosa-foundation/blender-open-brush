@@ -42,6 +42,11 @@ def _write_replay_data(drawing, strokes, converted, layer_scale):
     write("size", 'CURVE', [s.size for s in strokes])
     write("seed", 'CURVE', [s.seed for s in strokes], integer=True)
     write("alpha", 'CURVE', [s.color[3] for s in strokes])
+    # A float32 round trip through meters can move a point across a particle
+    # spawn threshold. Keep its original position in Open Brush units as well.
+    positions = np.concatenate([s.positions for s in converted])[:, [0, 2, 1]] / UNITS_TO_METERS
+    drawing.attributes.new("open_brush_position", 'FLOAT_VECTOR', 'POINT').data.foreach_set(
+        "vector", positions.astype(np.float32).ravel())
     write("pressure", 'POINT', np.concatenate([s.pressures for s in strokes]))
     write("radius", 'POINT', np.concatenate([s.radii for s in converted]))
     # Preserve all 32 bits through Blender's signed integer attributes.

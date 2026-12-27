@@ -12,6 +12,7 @@ class BaseStrokeConsumer:
     def __init__(self, stroke_queue: queue.Queue):
         self.stroke_queue = stroke_queue
         self.current_color: tuple = (1.0, 1.0, 1.0)
+        self.current_srgb = self.current_color
         self.current_brush: Optional[str] = None
         self.current_brush_size: float = 1.0
         # Real stroke width in Open Brush units. None if Open Brush is too old to send it.
@@ -53,8 +54,10 @@ class BaseStrokeConsumer:
                 pass
         elif key == 'color.set.rgb':
             try:
-                rgb = [srgb_to_linear(float(x)) for x in value.split(',')]
-                self.current_color = tuple(rgb)
+                rgb = tuple(float(x) for x in value.split(','))
+                if len(rgb) == 3:
+                    self.current_srgb = rgb
+                    self.current_color = tuple(srgb_to_linear(x) for x in rgb)
             except Exception:
                 pass
         elif key == 'draw.stroke':

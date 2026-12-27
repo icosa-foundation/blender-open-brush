@@ -1,6 +1,6 @@
 # Open Brush Blender Connector
 
-Stream your Open Brush drawings directly into Blender in real-time! This addon creates Grease Pencil strokes or 3D Bezier curves in Blender as you paint in Open Brush.
+Stream your Open Brush drawings directly into Blender in real-time! Choose Grease Pencil, Mesh or Curves as you paint.
 
 ![Open Brush to Blender](https://img.shields.io/badge/Open%20Brush-Blender-orange)
 ![Blender 5.0+](https://img.shields.io/badge/Blender-5.0%2B-blue)
@@ -9,7 +9,7 @@ Stream your Open Brush drawings directly into Blender in real-time! This addon c
 
  **Real-time Streaming** - See your Open Brush strokes appear in Blender instantly  
  **100+ Brush Support** - All Open Brush brushes mapped with appropriate properties  
-️ **Output Modes** - Choose between Grease Pencil or Bezier Curves  
+️ **Output Modes** - Choose Grease Pencil, Mesh or Curves
  **Brush-Specific Properties** - Each brush has unique corner types, caps, and emission settings  
  **Pressure Sensitivity** - Pressure data preserved for compatible brushes  
  **Color Matching** - Stroke colors automatically match your Open Brush palette  
@@ -17,7 +17,7 @@ Stream your Open Brush drawings directly into Blender in real-time! This addon c
 ## Requirements
 
 - **Blender 5.0 or later**
-- **Open Brush** (running on the same machine)
+- **Open Brush** running locally or on a reachable device
 - Windows, macOS, or Linux
 
 ## Installation
@@ -58,38 +58,52 @@ Stream your Open Brush drawings directly into Blender in real-time! This addon c
 
 ## Usage
 
-### Stroke Type Selection
+## Geometry and renderer
 
-Choose how strokes are created in Blender:
+In the 3D Viewport, open **N → Open Brush**. Select **Geometry** and **Render Engine** independently.
+**Keep Current** respects the scene setting. An explicit engine takes effect for the entire scene
+when the next batch arrives. Existing geometry stays in its original form.
 
-- **Grease Pencil** - Creates 2D/3D Grease Pencil strokes (best for animation and 2D workflows)
-- **Bezier Curves** - Creates 3D curve objects (best for modeling and precise control)
+| Geometry | EEVEE or Cycles | Open Brush |
+| --- | --- | --- |
+| Grease Pencil | Editable colored strokes | Brush geometry and WGSL shaders |
+| Mesh | Brush meshes, node materials and animation | Indexed brush meshes and GPU animation |
+| Curves | Editable 3D poly splines with bevels | Brush shaders on the paths |
 
-Switch between modes anytime using the dropdown in the Open Brush panel.
+Enable the [Open Brush Importer](https://github.com/icosa-foundation/blender-tilt-importer)
+for the shared pipeline. Mesh also requires the
+[Open Brush Render Engine](https://github.com/andybak/open_brush_blender/tree/stroke-normals)
+add-on. Only rendering with Open Brush requires its wgpu installation.
+With no importer, Grease Pencil and Curves still work with **Keep Current**.
 
-### Supported Brushes
+For **Mesh + EEVEE**, use Rendered shading to see camera-facing particles. Set **Additive Boost**
+before starting a stream. Later, adjust it on the stream root. The connector uses your existing
+lights, world and compositor. Use a lit scene for shaded brushes.
 
-TODO
+Live batches append to a dedicated stream object. Grease Pencil uses the current frame.
+Mesh adds one object per brush in each batch without regenerating earlier meshes.
+Curves use a single color per stroke and Blender's path orientation.
 
-### Brush Properties
+### Stroke data
 
-Each brush is configured with:
-- **Size Range** - Real stroke width, from the brush's own size range in Open Brush
-- **Pressure Sensitivity** - Enabled for pressure-responsive brushes
-- **Emission** - Glowing materials for light-based brushes
-- **Opacity** - Semi-transparent effects for highlighters
+Use an Open Brush build with [PR 1262](https://github.com/icosa-foundation/open-brush/pull/1262)
+for absolute widths on scaled canvases. The connector keeps pointer orientation, pressure, RGB,
+positions and width. It estimates canvas scale from the slider and absolute width.
+During playback the transmitted slider is itself scaled, so the original scale can be ambiguous.
+The protocol omits seeds and timestamps. The connector derives a stable seed from the path
+and assigns 16 ms per point. Random particles and timing can differ from a saved sketch.
 
 ## Troubleshooting
 
 ### "Failed to connect to Open Brush"
 - Make sure Open Brush is running
-- Check that both applications are on the same machine
+- Check the host and callback addresses in the connector preferences
 - Try clicking **Register with Open Brush** again
 
 ### Strokes not appearing
 - Verify the listener is started (button should say "Stop Listener")
 - Check the Blender console for error messages
-- Try switching stroke types (Grease Pencil ↔ Bezier Curves)
+- Check the Open Brush panel for missing add-ons or renderer dependencies
 
 ### Strokes are too small/large
 - Brush size is controlled by Open Brush's brush size setting
@@ -118,22 +132,11 @@ Edit `brush_mappings.py` to customize how Open Brush brushes map to Blender prop
 
 ### Port Configuration
 
-The default port is `8080`. To change it, edit `PORT` in `__init__.py`:
-
-```python
-PORT = 8080  # Change to your preferred port
-```
+Set the listener port (default 8080) and callback host in the connector preferences.
+For Quest, enable Flags.EnableApiRemoteCalls in Open Brush and set the callback host to
+the Blender computer's LAN address on your trusted network.
 
 ## Technical Details
-
-### Architecture
-
-- **HTTP Server** - Listens on `localhost:8080` for stroke data from Open Brush
-- **Stroke Queue** - Processes incoming strokes asynchronously
-- **Stroke Consumers** - Convert Open Brush data to Blender objects
-  - `GreasePencilStrokeConsumer` - Creates Grease Pencil strokes
-  - `CurveStrokeConsumer` - Creates Bezier curve objects
-- **Brush Mappings** - Maps 100+ Open Brush brush GUIDs to Blender properties
 
 ### Data Flow
 

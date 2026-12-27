@@ -26,6 +26,7 @@ if "bpy" in locals():
     importlib.reload(gp_consumer_module)
     importlib.reload(curve_consumer_module)
 
+from .import_stroke_consumer import ImportStrokeConsumer, importer, configuration_error
 from .grease_pencil_stroke_consumer import GreasePencilStrokeConsumer
 from .curve_stroke_consumer import CurveStrokeConsumer
 
@@ -45,15 +46,17 @@ def get_stroke_consumer():
     """Get the appropriate stroke consumer based on user preference."""
     global STROKE_CONSUMER_INSTANCE
     
-    if STROKE_CONSUMER_INSTANCE is None or \
-       (bpy.context.scene.openbrush_settings.stroke_type == 'GREASE_PENCIL' and not isinstance(STROKE_CONSUMER_INSTANCE, GreasePencilStrokeConsumer)) or \
-       (bpy.context.scene.openbrush_settings.stroke_type == 'CURVE' and not isinstance(STROKE_CONSUMER_INSTANCE, CurveStrokeConsumer)):
-        
-        if bpy.context.scene.openbrush_settings.stroke_type == 'CURVE':
-            STROKE_CONSUMER_INSTANCE = CurveStrokeConsumer(stroke_queue)
-        else:
-            STROKE_CONSUMER_INSTANCE = GreasePencilStrokeConsumer(stroke_queue)
-    
+    kind = bpy.context.scene.openbrush_settings.stroke_type
+    if importer():
+        consumer = ImportStrokeConsumer
+    elif kind == 'CURVE':
+        consumer = CurveStrokeConsumer
+    elif kind == 'GREASE_PENCIL':
+        consumer = GreasePencilStrokeConsumer
+    else:
+        raise RuntimeError("Enable or update the Open Brush Importer for Mesh")
+    if not isinstance(STROKE_CONSUMER_INSTANCE, consumer):
+        STROKE_CONSUMER_INSTANCE = consumer(stroke_queue)
     return STROKE_CONSUMER_INSTANCE
 
 def _update_log_incoming(self, context):
@@ -170,10 +173,24 @@ class OpenBrushSettings(PropertyGroup):
         description="Choose how strokes are created in Blender",
         items=[
             ('GREASE_PENCIL', "Grease Pencil", "Create strokes as Grease Pencil objects"),
-            ('CURVE', "Bezier Curves", "Create strokes as 3D Bezier curve objects"),
+            ('CURVE', "Curves", "3D poly splines with editable radii"),
+            ('MESH', "Mesh", "Brush geometry from the Open Brush Importer"),
         ],
         default='GREASE_PENCIL',
     )
+    render_engine: EnumProperty(
+        name="Render Engine", description="Applied to the whole scene when the next stroke arrives",
+        items=[('CURRENT', "Keep Current", "Leave the render engine unchanged"),
+               ('BLENDER_EEVEE', "EEVEE", "Blender real-time renderer"),
+               ('CYCLES', "Cycles", "Blender path tracer"),
+               ('OPENBRUSH', "Open Brush", "Brush shaders with wgpu")],
+        default='CURRENT',
+    )
+    additive_boost: bpy.props.FloatProperty(
+        name="Additive Boost", min=0, max=4, default=0,
+        description="Initial boost for a new EEVEE mesh stream. Adjust it on the stream root afterwards")
+    last_error: StringProperty(options={'SKIP_SAVE', 'HIDDEN'})
+
 
 class RequestHandler(http.server.SimpleHTTPRequestHandler):
     """HTTP request handler for Blender OpenBrush connector."""
@@ -286,8 +303,17 @@ def poll_open_brush():
     return prefs.poll_interval
 
 def process_stroke_queue():
-    consumer = get_stroke_consumer()
-    consumer.process_queue()
+    if not stroke_queue.empty() and bpy.context.scene:
+        settings = bpy.context.scene.openbrush_settings
+        try:
+            if not configuration_error(bpy.context):
+                settings.last_error = ""
+                get_stroke_consumer().process_queue()
+        except Exception as exc:
+            # An individual bad stroke must not unregister Blender's timer.
+            import traceback
+            traceback.print_exc()
+            settings.last_error = str(exc)
     return 0.1  # seconds until next call
 
 class HTTP_LISTENER_OT_toggle(bpy.types.Operator):
@@ -402,7 +428,15 @@ class HTTP_LISTENER_PT_panel(bpy.types.Panel):
         settings = context.scene.openbrush_settings
         prefs = context.preferences.addons[__name__].preferences
 
-        layout.prop(settings, "stroke_type", text="Stroke Type")
+        layout.prop(settings, "stroke_type", text="Geometry")
+        layout.prop(settings, "render_engine")
+        engine = context.scene.render.engine if settings.render_engine == 'CURRENT' else settings.render_engine
+        if settings.stroke_type == 'MESH' and engine == 'BLENDER_EEVEE':
+            layout.prop(settings, "additive_boost", slider=True)
+        problem = configuration_error(context)
+        error = problem or settings.last_error
+        if error:
+            layout.label(text=error, icon='ERROR')
 
         layout.separator()
 
@@ -417,10 +451,12 @@ class HTTP_LISTENER_PT_panel(bpy.types.Panel):
             label = "Stop Polling" if is_poll else "Stop Listener"
             row.operator("http_listener.toggle", text=label, depress=True)
         else:
+            row.enabled = not problem
             label = "Start Polling" if is_poll else "Start Listener"
             row.operator("http_listener.toggle", text=label)
 
         row = layout.row()
+        row.enabled = not problem
         row.operator("http_listener.register")
 
 

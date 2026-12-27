@@ -186,6 +186,16 @@ class GreasePencilImportTest(ImportTestCase):
         self.assertAlmostEqual(math.degrees(camera.data.angle_y), 88, places=4)
         self.assertGreaterEqual(scene.frame_end, scene.frame_current)
 
+    def test_brush_scale_is_distinct_from_width(self):
+        ob = self.load([stroke(0, line(), size=0.8, scale=10), stroke(0, line(), size=8)],
+                       layers=[{"Transform": [[0, 0, 0], IDENTITY, 2]}])
+        drawing = self.drawing(ob)
+        scales = drawing.attributes["open_brush_scale"]
+        self.assertEqual(scales.domain, 'CURVE')
+        self.assertEqual([v.value for v in scales.data], [20, 2])
+        a, b = drawing.strokes
+        self.assertAlmostEqual(a.points[0].radius, b.points[0].radius, places=6)
+
     def test_position_and_width(self):
         ob = self.load([stroke(0, line(), size=2, scale=0.5), stroke(1, line(), size=2)])
         self.assertTrue(ob.name.startswith("My Sketch"))

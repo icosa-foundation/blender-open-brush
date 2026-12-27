@@ -39,6 +39,11 @@ def create_grease_pencil(context, name, layers, timing=None) -> bpy.types.Object
         gp_layer = gp.layers.new(layer.name)
         drawing = gp_layer.frames.new(frame).drawing
         add_strokes(gp, drawing, [_convert_stroke(s, layer) for s in layer.strokes])
+        if layer.strokes:
+            # Radius already includes scale, but particle spacing depends on
+            # the original pointer-to-canvas scale independently of width.
+            scales = np.asarray([s.scale * layer.scale for s in layer.strokes], dtype=np.float32)
+            drawing.attributes.new("open_brush_scale", 'FLOAT', 'CURVE').data.foreach_set("value", scales)
         if timing and layer.strokes:
             set_frames(drawing, np.concatenate([timing.frames(s) for s in layer.strokes]))
         gp_layer.hide = not layer.visible

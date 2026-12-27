@@ -8,7 +8,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
-from .additive import boost_additive
+from .additive import MAX_BOOST, boost_additive
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
 from .importer import MeshesUnavailable, import_tilt
@@ -92,7 +92,7 @@ class IMPORT_SCENE_OT_tilt(bpy.types.Operator, ImportHelper):
         name="Additive Boost",
         description="Brighten additive brushes to approximate Open Brush overlaps. "
                     "Can overbrighten strokes on black. Adjust on the imported root object",
-        min=0, max=1, default=0,
+        min=0, max=MAX_BOOST, default=0,
     )
     use_glow: BoolProperty(
         name="Glow",

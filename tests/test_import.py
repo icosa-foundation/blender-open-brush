@@ -391,7 +391,7 @@ class MeshImportTest(ImportTestCase):
         self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
         original = get_material(highlighter)
         transform = scene.view_settings.view_transform
-        for boost in (0., 1.):
+        for boost in (0., 2.5):
             bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', render_engine=addon.EEVEE,
                                       additive_boost=boost, use_lights=False)
             root = bpy.context.object
@@ -405,11 +405,13 @@ class MeshImportTest(ImportTestCase):
                 continue
             tree = mats[highlighter].node_tree
             mix = next(n for n in tree.nodes if n.label == "Additive Boost")
-            for value in (1., .4, 0.):
+            strength = next(n for n in tree.nodes if n.type == 'EMISSION').inputs['Strength']
+            for value in (2.5, 4., 1., .4, 0.):
                 root["Additive Boost"] = value
                 root.update_tag()
                 bpy.context.view_layer.update()
-                self.assertAlmostEqual(mix.inputs[0].default_value, value)
+                self.assertAlmostEqual(mix.inputs[0].default_value, min(1., value))
+                self.assertAlmostEqual(strength.default_value, max(1., value))
 
     def test_mesh_upgrades_only_identical_brushes(self):
         old_ink = "c0012095-3ffd-4040-8ee1-fc180d346eaa"

@@ -106,6 +106,17 @@ class GreasePencilImportTest(ImportTestCase):
     def drawing(self, ob, layer=0):
         return ob.data.layers[layer].frames[0].drawing
 
+    def test_replay_attributes(self):
+        drawing = self.drawing(self.load([stroke(0, line(), size=0.75, scale=2)]))
+        def values(name):
+            return [v.value for v in drawing.attributes["open_brush_" + name].data]
+        self.assertEqual(values("pressure"), [0.5] * 3)
+        self.assertEqual(values("time_ms"), [0, 10, 20])
+        self.assertEqual(values("size"), [0.75])
+        self.assertEqual(values("scale"), [2])
+        self.assertEqual(values("seed"), [0])
+        self.assertEqual(values("radius"), [v.value for v in drawing.attributes["radius"].data])
+
     def test_model_instances_and_missing_files(self):
         models = Path(self.dir.name) / "Models"
         models.mkdir()

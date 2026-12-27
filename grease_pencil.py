@@ -31,6 +31,23 @@ def _convert_stroke(stroke, layer) -> StrokeData:
     )
 
 
+def _write_replay_data(drawing, strokes, converted, layer_scale):
+    """Keep the inputs that cannot be inferred from editable Blender radii."""
+    def write(name, domain, values, integer=False):
+        data = np.asarray(values, dtype=np.int32 if integer else np.float32)
+        attr = drawing.attributes.new("open_brush_" + name, 'INT' if integer else 'FLOAT', domain)
+        attr.data.foreach_set("value", data)
+
+    write("scale", 'CURVE', [s.scale * layer_scale for s in strokes])
+    write("size", 'CURVE', [s.size for s in strokes])
+    write("seed", 'CURVE', [s.seed for s in strokes], integer=True)
+    write("alpha", 'CURVE', [s.color[3] for s in strokes])
+    write("pressure", 'POINT', np.concatenate([s.pressures for s in strokes]))
+    write("radius", 'POINT', np.concatenate([s.radii for s in converted]))
+    # Preserve all 32 bits through Blender's signed integer attributes.
+    write("time_ms", 'POINT', np.concatenate([s.timestamps for s in strokes]).view(np.int32), integer=True)
+
+
 def create_grease_pencil(context, name, layers, timing=None) -> bpy.types.Object:
     gp = new_grease_pencil(name)
     # Strokes aren't shown before their keyframe
@@ -38,12 +55,10 @@ def create_grease_pencil(context, name, layers, timing=None) -> bpy.types.Object
     for layer in layers:
         gp_layer = gp.layers.new(layer.name)
         drawing = gp_layer.frames.new(frame).drawing
-        add_strokes(gp, drawing, [_convert_stroke(s, layer) for s in layer.strokes])
+        converted = [_convert_stroke(s, layer) for s in layer.strokes]
+        add_strokes(gp, drawing, converted)
         if layer.strokes:
-            # Radius already includes scale, but particle spacing depends on
-            # the original pointer-to-canvas scale independently of width.
-            scales = np.asarray([s.scale * layer.scale for s in layer.strokes], dtype=np.float32)
-            drawing.attributes.new("open_brush_scale", 'FLOAT', 'CURVE').data.foreach_set("value", scales)
+            _write_replay_data(drawing, layer.strokes, converted, layer.scale)
         if timing and layer.strokes:
             set_frames(drawing, np.concatenate([timing.frames(s) for s in layer.strokes]))
         gp_layer.hide = not layer.visible

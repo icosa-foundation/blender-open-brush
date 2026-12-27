@@ -37,9 +37,7 @@ class BrushLibrary:
         def load(name):
             return importlib.import_module(f"{package}.openbrush.{name}")
 
-        self._math = load("math3d")
-        self._stroke = load("stroke")
-        self._canvas = load("canvas")
+        self._replay = load("replay").replay_stroke
         self._catalog = load("catalog").BrushCatalog
         self._drawable = load("brushes").STROKE_BRUSH_CLASSES
 
@@ -50,42 +48,17 @@ class BrushLibrary:
 
     def build(self, stroke, brush):
         """Returns the add-on's MeshData in layer space, or None if there's nothing to see."""
-        math3d, module = self._math, self._stroke
-        points = [
-            module.ControlPoint(math3d.Vec3(*position), math3d.Quat(*(orientation if any(orientation) else (0, 0, 0, 1))),
-                                pressure, timestamp)
-            for position, orientation, pressure, timestamp in zip(
-                stroke.positions.tolist(), stroke.orientations.tolist(), stroke.pressures.tolist(),
-                stroke.timestamps.tolist())
-        ]
-        canvas = self._canvas.Canvas()
-        line = module.Stroke()
-        line.m_IntendedCanvas = canvas
-        line.m_BrushGuid = brush.brush_guid
-        line.m_BrushSize = stroke.size
-        line.m_BrushScale = stroke.scale
-        line.m_Color = math3d.Color(*stroke.color)
-        line.m_Seed = stroke.seed
-        line.m_ControlPoints = points
-        line.m_ControlPointsToDrop = [False] * len(points)
         try:
-            mesh = self._canvas.Pointer(canvas).RecreateLineFromMemory(line)
+            return self._replay(
+                brush, stroke.positions.tolist(), stroke.orientations.tolist(),
+                stroke.pressures.tolist(), stroke.timestamps.tolist(), size=stroke.size,
+                scale=stroke.scale, color=stroke.color, seed=stroke.seed,
+                point_colors=stroke.colors if stroke.has_point_colors else None,
+            )
         except (ArithmeticError, AssertionError, LookupError, ValueError) as e:
             # One awkward stroke shouldn't lose the whole sketch
-            print(f"Open Brush Importer: {brush.durable_name} couldn't draw a stroke with {len(points)} points: {e!r}")
+            print(f"Open Brush Importer: {brush.durable_name} couldn't draw a stroke with {len(stroke.positions)} points: {e!r}")
             return None
-        return mesh if mesh is not None and mesh.num_verts and mesh.num_tris else None
-
-
-def _nearest_point_colors(vertices, stroke) -> np.ndarray:
-    """The color of the control point closest to each vertex."""
-    nearest = np.empty(len(vertices), dtype=int)
-    step = max(1, 4_000_000 // len(stroke.positions))
-    for start in range(0, len(vertices), step):
-        part = vertices[start:start + step]
-        distances = ((part ** 2).sum(1)[:, None] - 2 * part @ stroke.positions.T + (stroke.positions ** 2).sum(1))
-        nearest[start:start + step] = distances.argmin(1)
-    return stroke.colors[nearest]
 
 
 def _to_linear(srgb) -> np.ndarray:
@@ -149,9 +122,9 @@ class _MeshBuilder:
             self.frames.append(self.timing.mesh_frames(stroke, mesh.vertices))
         count = mesh.num_verts
         layout = mesh.layout
-        colors = np.ones((count, 4)) if mesh.colors is None else np.array(mesh.colors, dtype=float) / 255
-        if stroke.has_point_colors:
-            colors[:, :3] = _nearest_point_colors(np.asarray(mesh.vertices, dtype=float), stroke)
+        colors = np.ones((count, 4)) if mesh.colors is None else np.array(mesh.colors, dtype=float)
+        if mesh.colors is not None and mesh.colors.dtype == np.uint8:
+            colors /= 255
 
         extras, uvs = {}, np.zeros((count, 2))
         for i, data in enumerate((mesh.uv0, mesh.uv1, mesh.uv2)):

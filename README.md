@@ -131,6 +131,29 @@ pressure 1 and 16 ms per point from zero. Timestamps are unsigned 32-bit sketch 
 
 ### Receive strokes
 
+The [standalone Python receiver](examples/receive_strokes.py) prints the brush and point
+count for each JSON stroke. It uses only the Python 3 standard library. From the repository
+root, run `python3 examples/receive_strokes.py`. It listens on this computer on port 8081,
+so it can run alongside Blender.
+
+To test without Open Brush, run this in a second terminal.
+
+```sh
+curl -i http://127.0.0.1:8081/ -H 'Content-Type: application/json' \
+  -d '{"brush":"Ink","color":[1,0,0],"size":0.5,"points":[[0,0,0],[1,0,0],[2,1,0]]}'
+```
+
+Expect HTTP 204 and `Ink 3 points` in the receiver terminal. To receive actual strokes,
+start Open Brush on the same computer, register the callback below, then finish a stroke.
+Press Ctrl+C in the receiver terminal to stop it.
+
+```sh
+curl 'http://127.0.0.1:40074/api/v1?listenfor.strokes.json=http://127.0.0.1:8081/'
+```
+
+For your own client, `GET /api/v1?query.strokes.format` returns `OBS1` when the build
+supports both JSON and binary. Use legacy text if the query is unknown.
+
 Register a callback with one GET to Open Brush. Replace the callback address with one
 reachable from the device. A new registration for the same URL replaces the previous format.
 

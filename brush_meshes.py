@@ -44,6 +44,13 @@ class BrushLibrary:
     def find(self, guid):
         """The brush's description, or None if the add-on doesn't have it."""
         brush = self._catalog.get_brush(guid) if guid else None
+        # Match SaveLoadScript.GetForceSupersededBy. Sketches store older IDs
+        # for compatibility, including single-sided versions of ribbon brushes.
+        while brush and brush.superseded_by:
+            newer = self._catalog.get_brush(brush.superseded_by)
+            if not newer or not newer.m_LooksIdentical or newer.prefab_class not in self._drawable:
+                break
+            brush = newer
         return brush if brush is not None and brush.prefab_class in self._drawable else None
 
     def build(self, stroke, brush):
@@ -231,7 +238,8 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
             builders = {}
             for stroke in layer.strokes:
                 brush, brush_name, substitute = _describe(library, stroke.brush_guid)
-                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), stroke.brush_guid))
+                guid = brush.brush_guid if brush and not substitute else stroke.brush_guid
+                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), guid))
                 if brush is None:
                     builder.add_quill(stroke)
                 else:

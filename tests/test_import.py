@@ -382,6 +382,18 @@ class MeshImportTest(ImportTestCase):
                     bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
                 self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)
 
+    def test_mesh_upgrades_only_identical_brushes(self):
+        old_ink = "c0012095-3ffd-4040-8ee1-fc180d346eaa"
+        old_flat = "55303bc4-c749-4a72-98d9-d23e68e76e18"
+        points = line((0, R, 0, R), count=20)
+        write_tilt(self.path, [stroke(0, points), stroke(1, points), stroke(2, points)],
+                   BrushIndex=[old_ink, INK, old_flat])
+        root = addon.import_tilt(bpy.context, self.path, as_mesh=True, open_brush=True).object
+        meshes = {obj.data["open_brush_guid"]: obj for obj in root.children if obj.type == "MESH"}
+        self.assertEqual(set(meshes), {INK, old_flat})
+        self.assertFalse(meshes[INK].active_material.use_backface_culling)
+        self.assertEqual(self.engine.strokes.resolve_descriptor(INK).shader_name, "Brush/StandardDoubleSided")
+
     def test_mesh_and_gp_replay_dots(self):
         dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
         points = [((i * 0.5, 0, 0), IDENTITY, 0.3 + i * 0.01) for i in range(40)]

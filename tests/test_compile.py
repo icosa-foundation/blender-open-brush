@@ -31,6 +31,49 @@ class CompileTest(unittest.TestCase):
                 for value in expr.evaluate(roots, number):
                     self.assertTrue(math.isfinite(value))
 
+    def test_additive_masks_are_applied_once(self):
+        def sample(name, texture_alpha=1., vertex_alpha=1., uv=(0.5, 0.5)):
+            def values(op, args):
+                if op == 'texture':
+                    return texture_alpha if args[1] == 3 else 0.5
+                if args[0] == 'color':
+                    # At u=.5 and t=0 choose a whole number of Waveform cycles.
+                    return vertex_alpha if args[1] == 3 else expr.srgb_to_linear(4 * math.tau / 50)
+                if args[0] == 'uv':
+                    return uv[args[1]]
+                return 0.
+            s = brushes.compile_surface(name)
+            return expr.evaluate([s.emission[0], s.opacity], values)
+
+        for name in ('Fire', 'WaveformTube', 'WaveformParticles', 'Drafting'):
+            with self.subTest(name):
+                full, _ = sample(name)
+                self.assertGreater(full, 0.)
+                for alpha in (0., .25, .5, 1.):
+                    rgb, opacity = sample(name, texture_alpha=alpha)
+                    self.assertAlmostEqual(rgb, full * alpha)
+                    self.assertEqual(opacity, 1.)
+        for name in ('Fire', 'Waveform', 'WaveformTube', 'Wind'):
+            with self.subTest(name):
+                full, _ = sample(name)
+                self.assertGreater(full, 0.)
+                rgb, opacity = sample(name, vertex_alpha=.5)
+                self.assertAlmostEqual(rgb, full * .5 ** (1 if name == 'Wind' else 2.2))
+                self.assertEqual(opacity, 1.)
+        edge, _ = sample('Wireframe', uv=(.01, .5))
+        corner, opacity = sample('Wireframe', uv=(.01, .01))
+        self.assertGreater(edge, 0.)
+        self.assertAlmostEqual(corner, 2 * edge)
+        self.assertEqual(opacity, 1.)
+        # Straight SrcAlpha and pre-masked One/One must still work.
+        for name in ('Smoke', 'Snow', 'SoftHighlighter', 'Light'):
+            with self.subTest(name):
+                # Snow uses vertex alpha as a phase and fades out at 0 and 1.
+                full, a = sample(name, vertex_alpha=.5)
+                half, b = sample(name, texture_alpha=.5, vertex_alpha=.5)
+                self.assertGreater(full * a, 0.)
+                self.assertAlmostEqual(half * b, .5 * full * a)
+
     def test_textures_exist(self):
         for name, brush in brushes.load_brushes().items():
             for texture in brush['textures'].values():

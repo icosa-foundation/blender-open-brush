@@ -66,10 +66,10 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((ob.data.materials[0].name, len(ob.modifiers)), ("OpenBrush_OilPaint", 0))
         self.assertFalse(build.apply_brush(ob, "Nonsense"))
 
-    def render(self, size=8):
+    def render(self, size=8, engine='CYCLES'):
         """Pixels of the render, as rows of (red, green, blue, alpha)."""
         scene = bpy.context.scene
-        scene.render.engine = 'CYCLES'
+        scene.render.engine = engine
         scene.cycles.samples = 1
         scene.cycles.use_denoising = False
         scene.render.resolution_x = scene.render.resolution_y = size
@@ -81,6 +81,37 @@ class BuildTest(unittest.TestCase):
             pixels = image.pixels[:]
             bpy.data.images.remove(image)
         return [[pixels[4 * (y * size + x):][:4] for x in range(size)] for y in range(size)]
+
+    def test_eevee_billboard(self):
+        # The evaluated XZ plane is edge-on from above. Only displacement
+        # can make this dot visible without a camera dependency on the mesh.
+        from mathutils import Vector
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene.eevee, 'taa_render_samples', scene.eevee.taa_render_samples)
+        scene.eevee.taa_render_samples = 4
+        ob = square()
+        build.apply_brush(ob, 'Dots')
+        group = ob.modifiers[0].node_group
+        self.assertFalse(any(n.bl_idname == 'GeometryNodeInputActiveCamera' for n in group.nodes))
+        self.assertGreaterEqual(ob.active_material.max_vertex_displacement, 2.8)
+
+        def capture(location):
+            scene.camera.location = location
+            scene.camera.rotation_euler = (-Vector(location)).to_track_quat('-Z', 'Y').to_euler()
+            return self.render(32, 'BLENDER_EEVEE')
+        for location in [(0, 0, 5), (5, 0, 0), (0, -5, 0)]:
+            pixels = capture(location)
+            self.assertGreater(pixels[16][16][0], pixels[0][0][0] + 0.4)
+        # The starting plane is entirely outside the right edge of the frame.
+        # Its displaced tip should still be visible.
+        ob.location.y = 1.85  # The frame ends at 1.8 m with a 50 mm lens.
+        edge = capture((5, 0, 0))
+        self.assertGreater(max(p[0] for p in edge[16]), edge[0][0][0] + 0.05)
+        ob.location.y = 0
+        # An opaque surface between the eye and the displaced quad still occludes it.
+        blocker = square()
+        blocker.location.z = 2
+        self.assertLess(capture((0, 0, 5))[16][16][0], 0.4)
 
     def test_glow(self):
         scene = bpy.data.scenes.new("Glow")

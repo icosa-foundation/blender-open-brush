@@ -16,7 +16,7 @@ DATA = Path(__file__).parent / "data"
 # Color channels are display values (sRGB), which is what Open Brush works in.
 # `alpha` is how much of what's behind is hidden. `opacity` only scales the light a brush adds.
 Surface = namedtuple('Surface', 'base specular gloss normal emission opacity alpha blend groups')
-Motion = namedtuple('Motion', 'position groups')
+Motion = namedtuple('Motion', 'position groups corner', defaults=[None])
 
 # How long ago strokes were painted. Brushes that settle after being painted have settled.
 _AGE = 100
@@ -28,16 +28,14 @@ float ApplyFog(float color, float coord) { return color; }
 _VERTEX_OVERRIDES = """
 float SpreadProgress(float birthTime) { return 1.0; }
 float GetParticleSizeAdjust(float birthTime) { return 1.0; }
+vec2 ob_corner;
 vec3 recreateCorner(vec3 center, float corner, float rotation, float size) {
   float c = cos(rotation);
   float s = sin(rotation);
-  vec3 forward = center - ob_camera_position;
-  vec3 right = normalize(cross(forward, ob_camera_up));
-  vec3 up = normalize(cross(right, forward));
   float fUp = float(corner == 0.0 || corner == 1.0) * 2.0 - 1.0;
   float fRight = float(corner == 0.0 || corner == 2.0) * 2.0 - 1.0;
-  vec2 rotated = vec2(c * fRight + s * fUp, c * fUp - s * fRight) * size;
-  return center + right * rotated.x + up * rotated.y;
+  ob_corner = vec2(c * fRight + s * fUp, c * fUp - s * fRight) * size;
+  return center + vec3(ob_corner, 0.0);
 }
 """
 _BRUSH_FRAGMENT_OVERRIDES = {
@@ -115,8 +113,6 @@ def _uniforms(brush, baked=False):
         'gl_Position': vector([ZERO] * 4),
         'gl_PointSize': scalar(0),
         'cameraPosition': vector([ZERO] * 3),
-        'ob_camera_position': _symbols('camera_position', 3),
-        'ob_camera_up': _symbols('camera_up', 3),
     }
     for name in ('modelMatrix', 'viewMatrix', 'modelViewMatrix', 'projectionMatrix', 'normalMatrix',
                  'u_SceneLight_0_matrix', 'u_SceneLight_1_matrix'):
@@ -226,7 +222,7 @@ def is_particle(name) -> bool:
 def compile_surface(name) -> Surface:
     """What a brush's material does."""
     brush = load_brushes()[name]
-    vertex = Shader(_read(brush['vertex']), 'uniform vec3 ob_camera_position; uniform vec3 ob_camera_up;' + _VERTEX_OVERRIDES)
+    vertex = Shader(_read(brush['vertex']), _VERTEX_OVERRIDES)
     values = _fit(vertex, {**_uniforms(brush), **_attributes(name)})
     varyings = vertex.run(values)
 
@@ -284,13 +280,16 @@ def compile_motion(name, baked=False) -> list:
     brush = load_brushes()[name]
     results = []
     for changes in PASSES.get(name, [{}]):
-        shader = Shader(_read(brush['vertex']), 'uniform vec3 ob_camera_position; uniform vec3 ob_camera_up;' + _VERTEX_OVERRIDES)
+        shader = Shader(_read(brush['vertex']), _VERTEX_OVERRIDES)
         values = {**_uniforms(brush, baked), **_attributes(name, baked), **{k: scalar(v) for k, v in changes.items()}}
         values = _fit(shader, values)
         if baked and name in _UNBAKE:
             undo = Shader(f"void main() {{ gl_Position = a_position - vec4(a_normal * a_texcoord1.x * {_UNBAKE[name]}, 0.0); }}", '')
             values['a_position'] = undo.run(dict(values))['gl_Position']
-        position = shader.run(values)['gl_Position'].parts[:3]
-        results.append(Motion(position, shader.groups))
+        result = shader.run(values)
+        # Geometry Nodes animate a fixed plane. The material rotates the same
+        # signed corner offsets into the current view in the vertex shader.
+        corner = result['ob_corner'].parts if is_particle(name) else None
+        results.append(Motion(result['gl_Position'].parts[:3], shader.groups, corner))
     still = _symbols('position', 3).parts
     return [] if all(m.position == still for m in results) else results

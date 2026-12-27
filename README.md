@@ -47,8 +47,9 @@ blender-tilt-importer makes its meshes.
 - Blender doesn't spread light from bright things by itself. `open_brush_materials.glow.add_glow(scene)` adds a
   Glare node to the scene's compositing that looks like Open Brush's bloom. To see it in the viewport, turn on
   Compositor in the viewport's shading options.
-- Particles turn to face the scene's camera. They look wrong from other angles, including in the viewport
-  unless you look through the camera.
+- In Eevee's Rendered view, particles face each viewport independently. Geometry Nodes supply the
+  animated positions and rotated corners. Material displacement turns the quads towards the viewer
+  on the GPU. Solid shading shows the underlying flat quads.
 - Animated brushes follow the timeline. Ones that react to sound move as they do when it's quiet.
 - In Cycles, raise Light Paths > Transparent if see-through strokes turn black where many overlap.
 

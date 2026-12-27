@@ -48,6 +48,15 @@ _BRUSH_FRAGMENT_OVERRIDES = {
     'LeakyPen': "vec3 computeSimpleLighting(vec3 normal, vec3 albedo) { return Lit(normal, albedo, vec3(0.0), 0.0); }",
 }
 
+# The exported WebGL blend state alone doesn't tell us whether fragColor.rgb
+# already includes opacity. Match the desktop Open Brush fragment output
+# before the One/One blend and before build._glowing limits HDR emission.
+# These shaders return straight bloom colour, including overbright values.
+_PREMULTIPLY_EMISSION = {'Fire', 'Waveform', 'WaveformTube'}
+# These already include the mask in RGB. Wireframe adds its line weight
+# directly, including at corners where the two edges coincide.
+_ADD_RGB_DIRECTLY = {'Drafting', 'WaveformParticles', 'Wind', 'Wireframe'}
+
 # These expect V to be counted from the bottom in .tilt files, but it's always from the top here
 _V_FROM_TOP = {'Plasma', 'Sparks'}
 
@@ -252,7 +261,9 @@ def compile_surface(name) -> Surface:
         normal = 'bump' if 'bump_normal' in used else 'face' if any(n.startswith('face_') for n in used) else 'smooth'
 
     shown = make('sub', ONE, result[DISCARDED].parts[0])
-    if brush['blend'] in ('add', 'alpha'):
+    if name in _PREMULTIPLY_EMISSION:
+        emission = [make('mul', e, alpha) for e in emission]
+    elif name not in _ADD_RGB_DIRECTLY and brush['blend'] in ('add', 'alpha'):
         shown = make('mul', shown, alpha)
     opacity = ONE
     if brush['blend'].startswith('add'):

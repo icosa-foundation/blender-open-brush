@@ -411,6 +411,18 @@ class MeshImportTest(ImportTestCase):
         ctx.view_layer.update()
         self.assertFalse(hasattr(capture(), "recorded"))
 
+    def test_matte_hull_shows_inside_faces_without_changing_gltf(self):
+        from open_brush_importer.shared.open_brush_materials.build import get_material
+        guid = "79348357-432d-4746-8e29-0e25c112e3aa"
+        shared = get_material(guid)
+        original = shared.use_backface_culling
+        points = [((x, y, z), IDENTITY, 1) for x, y, z in
+                  [(0, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0), (0, 0, 2), (2, 0, 2), (2, 2, 2)]]
+        _, meshes = self.load_meshes([stroke(0, points)], BrushIndex=[guid])
+        self.assertFalse(meshes["MatteHull"].active_material.use_backface_culling)
+        self.assertEqual(get_material(guid), shared)
+        self.assertEqual(shared.use_backface_culling, original)
+
     def test_quill_ribbon(self):
         _, meshes = self.load_meshes([stroke(2, line((0, R, 0, R)), size=2, color=(0, 1, 0, 0.5))])
         mesh = meshes["QuillRibbon"].data

@@ -251,6 +251,7 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
     collection = bpy.data.collections.new(name)
     context.collection.children.link(collection)
     collection.objects.link(root)
+    double_sided = {}
     for layer, builders in built:
         layer_collection = bpy.data.collections.new(layer.name)
         collection.children.link(layer_collection)
@@ -264,6 +265,20 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False)
                 timing.add_modifier(ob)
             if not apply_brush(ob, guid):
                 apply_brush(ob, FALLBACK_BRUSH)
+            # .tilt keeps the original Unity shader, whose Cull Off can differ
+            # from the exported glTF material (notably MatteHull). Keep the
+            # override local to this import so existing glTF objects are untouched.
+            brush = library.find(guid)
+            material = ob.active_material
+            if (brush and brush.shader_name in {"Brush/DiffuseDoubleSided", "Brush/StandardDoubleSided"}
+                    and material and material.use_backface_culling):
+                if material not in double_sided:
+                    variant = material.copy()
+                    variant.name = material.name + " (.tilt)"
+                    variant.pop("open_brush", None)  # exclude from the shared material lookup
+                    variant.use_backface_culling = False
+                    double_sided[material] = variant
+                ob.active_material = double_sided[material]
             # wgpu uses the indexed vertices and shader inputs directly. Running
             # Blender's matching motion modifier too would animate the brush twice.
             mesh["open_brush_guid"] = FALLBACK_BRUSH if brush_name == "Unknown" else guid or FALLBACK_BRUSH

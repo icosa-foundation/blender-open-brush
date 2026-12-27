@@ -58,6 +58,12 @@ fonts, the Fonts directory in or next to Media Library, and common system font d
 Unmatched names are kept on the object as `open_brush_font` and use Blender's default font.
 Text layout is approximate. Outlines and image extrusion aren't reproduced.
 
+With **Open Brush** rendering, lit strokes use the imported ambient color and only the two
+directional lights named **Shadow** and **NoShadow**. You can rename or rotate these Suns
+and edit their color and energy. Only **Shadow** can cast shadows. Other lights, including
+placed lights, have no effect on the Open Brush shaders. Edit **Ambient** in Render Properties
+under **Open Brush**. A later lighting import replaces the scene's two brush light assignments.
+
 ### Grease Pencil
 
 One Grease Pencil object holds a layer for each Open Brush layer. Recorded pressure, timing,

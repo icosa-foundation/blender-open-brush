@@ -334,6 +334,17 @@ class MeshImportTest(ImportTestCase):
         self.assertTrue(main.data.use_shadow)
         self.assertFalse(scene["open_brush_sun_NoShadow"].data.use_shadow)
         self.assertEqual(len(gp.children), 2)
+        graph = bpy.context.evaluated_depsgraph_get()
+        sg = self.engine.scene_graph
+        ambient, key, fill = sg.brush_lighting(graph)
+        self.assertVector(ambient, [128 / 255] * 3)
+        self.assertVector(key[1], [1, 0, 0])
+        self.assertVector(fill[1], [0, 1, 0])
+        self.assertTrue(key[2])
+        self.assertFalse(fill[2])
+        sg.ambient_socket(scene.world).default_value = [0, 0, 1, 1]
+        bpy.context.view_layer.update()
+        self.assertVector(sg.brush_lighting(graph)[0], [0, 0, 1])
         lights["Shadow"]["Color"] = [0, 0, 0]
         write_tilt(self.path, [stroke(0, line())], lights=lights)
         addon.import_tilt(bpy.context, self.path, open_brush=True)

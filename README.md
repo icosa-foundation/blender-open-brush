@@ -118,6 +118,10 @@ settings override the bundled preset defaults. The visible sky and ambient light
 lights still contribute, so remove the startup light for a closer match. Turn both options off to keep the
 current lighting and World.
 
+For Grease Pencil and Curves, these are off by default unless you use the Open Brush renderer, so importing
+leaves your lighting and World alone. They have their own settings, separate from the ones for meshes. Lights
+change how Grease Pencil strokes are shaded. To avoid that, turn off **Lights** in the layer's settings.
+
 **Fog** adds the environment's exponential fog using the depth pass in the scene compositor.
 It's off by default and affects the entire frame. Depth can be inaccurate on transparent surfaces.
 Use Rendered shading with compositing enabled or render the scene to see it.

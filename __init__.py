@@ -77,6 +77,18 @@ class TiltOptions:
                     "This affects the whole scene and leaves existing lights in place",
         default=True,
     )
+    # Off by default, unlike for meshes, which need them to look like the sketch
+    use_stroke_lights: BoolProperty(
+        name="Import Lights",
+        description="Import lights and ambient color for Grease Pencil and Curves. This affects the whole scene, "
+                    "including how strokes are shaded, and leaves existing lights in place",
+        default=False,
+    )
+    use_stroke_sky: BoolProperty(
+        name="Import Sky",
+        description="Use the sketch's background gradient as the scene World, for Grease Pencil and Curves",
+        default=False,
+    )
     use_paths: BoolProperty(
         name="Camera Paths",
         description="Animate cameras from the start frame and activate the first path",
@@ -141,6 +153,10 @@ class TiltOptions:
         elif open_brush:
             layout.prop(self, "use_lights", text="Ambient and Directional Lights")
             layout.prop(self, "use_sky")
+        else:
+            layout.prop(self, "use_stroke_lights")
+            layout.prop(self, "use_stroke_sky")
+            layout.prop(self, "use_fog")
 
         if self.import_as != "CURVE":
             layout.prop(self, "playback")
@@ -158,12 +174,15 @@ class TiltOptions:
         error = engine_error(self.import_as, engine)
         if error:
             raise ImportFailed(error)
+        shared = self.import_as == 'MESH' or engine == RENDER_ENGINE
         try:
             result = yield from import_tilt_steps(
                 context, filepath, geometry=self.import_as,
                 additive_boost=self.additive_boost if engine == EEVEE else None,
-                open_brush=engine == RENDER_ENGINE, use_lights=self.use_lights, use_sky=self.use_sky,
-                use_camera=self.use_camera, use_fog=self.use_fog,
+                open_brush=engine == RENDER_ENGINE,
+                use_lights=self.use_lights if shared else self.use_stroke_lights,
+                use_sky=self.use_sky if shared else self.use_stroke_sky,
+                use_camera=self.use_camera, use_fog=self.use_fog and (self.import_as == 'MESH' or not shared),
                 use_models=self.use_models, use_images=self.use_images,
                 playback=self.playback, use_paths=self.use_paths, use_text=self.use_text,
                 media_library=self.media_library)

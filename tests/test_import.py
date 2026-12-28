@@ -490,6 +490,31 @@ class MeshImportTest(ImportTestCase):
                 self.assertEqual(settings.render_engine, addon.EEVEE)
                 self.assertEqual(settings.use_text, "false" not in text)
 
+    def test_lights_and_sky_for_strokes(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
+        light = {"PunctualLightType": 2, "LightColor": [1, 1, 1], "Intensity": 1,
+                 "Transform": [[0, 0, 0], [0, 0, 0, 1], 1], "LayerId": 1}
+        write_tilt(self.path, [stroke(5, line((0, R, 0, R), count=10))],
+                   layers=[{"Name": "Main", "Visible": True}, {"Name": "Hidden", "Visible": False}],
+                   EnvironmentPreset="ab080599-e465-4a6d-8587-43bf495af68b", LightIndex=[light])
+        for mode in ("GREASE_PENCIL", "CURVE"):
+            for engine in (addon.EEVEE, "CURRENT"):
+                for lights, sky in ((False, False), (True, False), (False, True)):
+                    with self.subTest(mode=mode, engine=engine, lights=lights, sky=sky):
+                        scene.render.engine = addon.EEVEE
+                        world, before = scene.world, set(bpy.data.objects)
+                        bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine=engine,
+                                                  use_stroke_lights=lights, use_stroke_sky=sky)
+                        new = [ob for ob in set(bpy.data.objects) - before if ob.type == 'LIGHT']
+                        points = [ob for ob in new if ob.data.type == 'POINT']
+                        self.assertEqual(bool(new), lights)
+                        self.assertEqual([ob.hide_render for ob in points], [True] if lights else [])
+                        self.assertEqual(scene.world != world, lights or sky)
+                        if lights or sky:
+                            ramps = [n for n in scene.world.node_tree.nodes if n.type == 'VALTORGB']
+                            self.assertEqual(bool(ramps), sky)
+
     def test_eevee_additive_boost_is_local_and_adjustable(self):
         from open_brush_importer.shared.open_brush_materials.build import get_material
         highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"

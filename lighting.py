@@ -10,6 +10,7 @@ from .shared.brush_sizes import UNITS_TO_METERS
 from .shared.grease_pencil_strokes import srgb_to_linear
 
 _LIGHT_TYPES = {0: "SPOT", 1: "SUN", 2: "POINT"}
+_STROKE_TYPES = {'MESH', 'CURVE', 'GREASEPENCIL'}
 
 
 def _light(root, name, kind, color, energy, pose, collection=None):
@@ -26,12 +27,12 @@ def _light(root, name, kind, color, energy, pose, collection=None):
 def _shadow_resolution(root):
     # Avoid exhausting Eevee's shadow atlas on large sketches, while keeping
     # Blender's millimetre detail for small ones. Bounds are in sketch metres.
-    corners = [tuple(c) for ob in root.children if ob.type == 'MESH' for c in ob.bound_box]
+    corners = [tuple(c) for ob in (root, *root.children) if ob.type in _STROKE_TYPES for c in ob.bound_box]
     span = max((max(axis) - min(axis) for axis in zip(*corners)), default=0)
     return max(0.001, span / 2048)
 
 
-def import_lights(scene, root, lights, widgets, layers):
+def import_lights(scene, root, lights, widgets, layers, layer_collections):
     # Store object references so edits and renames survive, and later imports
     # replace the two brush roles without picking up unrelated scene lights.
     scene["open_brush_lighting"] = True
@@ -70,15 +71,22 @@ def import_lights(scene, root, lights, widgets, layers):
             continue
         index = entry.get('LayerId', 0)
         collection = None
+        visible = True
         if isinstance(index, int) and 0 <= index < len(layers):
             layer = layers[index]
-            collection = root.users_collection[0].children[index]
+            if layer_collections:
+                collection = root.users_collection[0].children[index]
+            else:
+                visible = layer.visible
             layer_pose = Matrix.LocRotScale(layer.position, Matrix(layer.rotation), (layer.scale,) * 3)
             pose = layer_pose @ pose
         # Approximate punctual intensity with an inverse-square source in metres.
         power = math.pi if kind == 'SUN' else 4 * math.pi * UNITS_TO_METERS ** 2
         obj = _light(root, kind.title(), kind, color, intensity * power, pose, collection)
-        if not obj or kind == 'SUN':
+        if not obj:
+            continue
+        obj.hide_viewport = obj.hide_render = not visible
+        if kind == 'SUN':
             continue
         data = obj.data
         distance = entry.get('Range')

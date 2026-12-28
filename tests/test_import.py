@@ -458,6 +458,38 @@ class MeshImportTest(ImportTestCase):
             settings.draw_options(layout, bpy.context)
             self.assertEqual("transparent_bounces" in [c.args[1] for c in layout.prop.call_args_list], shown)
 
+    def test_settings_are_remembered(self):
+        saved = sys.modules[addon.__name__ + ".saved_settings"]
+        wm = bpy.context.window_manager
+        file = Path(self.dir.name) / "import_settings.json"
+        self.addCleanup(saved._restore_all)  # Runs after the patch ends, so goes back to the defaults
+        with mock.patch.object(saved, "_file", return_value=file):
+            settings = wm.open_brush_tilt
+            settings.render_engine, settings.transparent_bounces, settings.use_sky = 'CYCLES', 64, True
+            wm.open_brush_gltf.use_glow = True
+            data = json.loads(file.read_text())
+            self.assertEqual(data["open_brush_tilt"],
+                             {"render_engine": 'CYCLES', "transparent_bounces": 64, "use_sky": True})
+            self.assertEqual(data["open_brush_gltf"], {"use_glow": True})
+            settings.use_sky = False  # Back to the default
+            self.assertNotIn("use_sky", json.loads(file.read_text())["open_brush_tilt"])
+            before = file.read_text()
+            addon.unregister()
+            addon.register()
+            settings = wm.open_brush_tilt
+            self.assertEqual((settings.render_engine, settings.transparent_bounces, settings.use_sky, settings.import_as),
+                             ('CYCLES', 64, False, 'MESH'))
+            self.assertTrue(wm.open_brush_gltf.use_glow)
+            # Scripts don't change them
+            write_tilt(self.path, [stroke(5, line((0, R, 0, R), count=10))])
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as='CURVE')
+            self.assertEqual(file.read_text(), before)
+            for text in ('{"open_brush_tilt": {"render_engine": "GONE", "gone": 1, "use_text": false}}', "[]", "{"):
+                file.write_text(text)
+                saved._restore_all()
+                self.assertEqual(settings.render_engine, addon.EEVEE)
+                self.assertEqual(settings.use_text, "false" not in text)
+
     def test_eevee_additive_boost_is_local_and_adjustable(self):
         from open_brush_importer.shared.open_brush_materials.build import get_material
         highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"

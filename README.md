@@ -16,6 +16,7 @@ Needs Blender 4.5 or later.
 **File > Import > Open Brush (.tilt)**
 
 Choose **Import As** (Grease Pencil, Mesh or Curves) and **Render Engine** independently.
+Your choices are remembered the next time you start Blender.
 **Keep Current** leaves the scene unchanged. Choosing **EEVEE**, **Cycles** or **Open Brush**
 changes the engine for the whole scene after a successful import.
 

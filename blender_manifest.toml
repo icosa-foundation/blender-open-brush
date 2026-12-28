@@ -15,7 +15,7 @@ license = ["SPDX:MIT", "SPDX:Apache-2.0"]
 copyright = ["2025 Icosa Foundation", "2016 Google Inc."]
 
 [permissions]
-files = "Read sketches"
+files = "Read sketches and remember import settings"
 
 [build]
 paths_exclude_pattern = ["__pycache__/", "/.git/", "/.gitignore", "/*.zip", "/tests/", "/tools/"]

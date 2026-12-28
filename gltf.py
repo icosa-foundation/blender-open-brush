@@ -14,6 +14,7 @@ import bpy
 import numpy as np
 
 from .brush_meshes import COLOR_ATTR, _to_linear
+from .saved_settings import remember
 from .shared.open_brush_materials.brushes import find_brush, is_particle
 from .shared.open_brush_materials.build import apply_brush
 from .shared.open_brush_materials.glow import add_glow
@@ -23,6 +24,7 @@ BAKED_GENERATOR = "Open Brush UnityGLTF Exporter"
 _UNSIGNED_BYTE = 5121
 
 
+@remember("open_brush_gltf")
 class OpenBrushGltfSettings(bpy.types.PropertyGroup):
     use_brushes: bpy.props.BoolProperty(
         name="Brush Materials",

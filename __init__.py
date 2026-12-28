@@ -8,6 +8,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
+from . import saved_settings
 from .pipeline import GEOMETRIES, ENGINES, EEVEE
 from .additive import MAX_BOOST
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
@@ -194,6 +195,7 @@ class TiltOptions:
         return 'WARNING' if warn else 'INFO', message
 
 
+@saved_settings.remember("open_brush_tilt")
 class OpenBrushTiltSettings(TiltOptions, bpy.types.PropertyGroup):
     """Options for add-ons that import sketches into an existing scene, such as the Icosa Gallery add-on.
 
@@ -225,10 +227,22 @@ class IMPORT_SCENE_OT_tilt(TiltOptions, bpy.types.Operator, ImportHelper):
     # Existing Python callers passed this flag before the engine menu was added.
     use_render_engine: BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
 
+    # Set when the file browser opens, so that scripts neither use nor change the saved options
+    remember: BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
+
     def draw(self, context):
         self.draw_options(self.layout, context)
 
+    def invoke(self, context, event):
+        # Keep any options that were chosen earlier in this session or passed in
+        names = [name for name in saved_settings.option_names(TiltOptions) if not self.properties.is_property_set(name)]
+        saved_settings.restore(self.bl_idname, self.properties, names)
+        self.remember = True
+        return super().invoke(context, event)
+
     def execute(self, context):
+        if self.remember:
+            saved_settings.save(self.bl_idname, self.properties, saved_settings.option_names(TiltOptions))
         try:
             report, message = run_steps(self.import_steps(context, self.filepath), context)
         except ImportFailed as e:
@@ -247,6 +261,7 @@ def register():
     bpy.types.WindowManager.open_brush_gltf = PointerProperty(type=OpenBrushGltfSettings)
     bpy.utils.register_class(OpenBrushTiltSettings)
     bpy.types.WindowManager.open_brush_tilt = PointerProperty(type=OpenBrushTiltSettings)
+    saved_settings.register()
     bpy.utils.register_class(IMPORT_SCENE_OT_tilt)
     bpy.types.TOPBAR_MT_file_import.append(_menu_import)
 
@@ -254,6 +269,7 @@ def register():
 def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(_menu_import)
     bpy.utils.unregister_class(IMPORT_SCENE_OT_tilt)
+    saved_settings.unregister()
     del bpy.types.WindowManager.open_brush_tilt
     bpy.utils.unregister_class(OpenBrushTiltSettings)
     del bpy.types.WindowManager.open_brush_gltf

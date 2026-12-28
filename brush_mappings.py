@@ -522,6 +522,8 @@ def assign_render_engine_brush(mat, brush_guid: Optional[str]) -> None:
             print(f"Open Brush Render Engine has no brush named {name!r}")
             return
     mat[_RENDER_BRUSH_ASSIGNED] = settings.brush
+    # A material from before that add-on was enabled would otherwise be drawn with the default brush
+    mat.update_tag()
 
 
 def get_all_brush_names():

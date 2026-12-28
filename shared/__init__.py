@@ -1,1 +1,1 @@
-"""Copies of files from other Open Brush repos. Don't edit them here: see tools/sync_shared.py."""
+"""A copy of the .tilt reader from open-brush-python-tools. Don't edit it here: see tools/sync_shared.py."""

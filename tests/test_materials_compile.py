@@ -1,4 +1,4 @@
-"""Compiles every brush's shaders. Doesn't need Blender: python tests/test_compile.py"""
+"""Compiles every brush's shaders. Doesn't need Blender: python tests/test_materials_compile.py"""
 
 import math
 import sys

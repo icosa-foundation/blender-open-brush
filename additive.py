@@ -3,9 +3,9 @@
 import bpy
 from mathutils import Vector
 
-from .shared.open_brush_materials.brushes import load_brushes
-from .shared.open_brush_materials.expr import ONE, const, make, symbol
-from .shared.open_brush_materials.nodes import NodeWriter
+from .open_brush_materials.brushes import load_brushes
+from .open_brush_materials.expr import ONE, const, make, symbol
+from .open_brush_materials.nodes import NodeWriter
 
 BOOST = "Additive Boost"
 MAX_BOOST = 4.0

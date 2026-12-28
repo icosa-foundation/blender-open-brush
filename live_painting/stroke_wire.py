@@ -10,7 +10,8 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .brush_mappings import BRUSH_MAPPINGS, get_render_engine_brush_name
+from ..brush_mappings import BRUSH_MAPPINGS, get_render_engine_brush_name
+from ..sketch import SketchStroke
 
 BINARY = "application/vnd.openbrush.strokes"
 JSON = "application/json"
@@ -65,10 +66,9 @@ class Packet:
         if (np.linalg.norm(self.points['orientation'], axis=1) < 1e-6).any():
             raise ValueError("Zero quaternion")
 
-    def stroke(self, api):
-        # Only the main thread accesses the enabled importer.
+    def stroke(self):
         p = self.points
-        return api.pipeline.SketchStroke(
+        return SketchStroke(
             brush_guid=self.brush, positions=p['position'].astype(float),
             orientations=p['orientation'].astype(float), pressures=p['pressure'].astype(float),
             timestamps=p['time'].copy(), colors=np.tile(self.color[:3], (len(p), 1)),
@@ -128,7 +128,7 @@ def decode(data, content_type, encoding='identity'):
 
 
 def encode(stroke, binary=False, sequence=0):
-    """Serialize one importer SketchStroke in its own coordinate space."""
+    """Serialize one SketchStroke in its own coordinate space."""
     if stroke.has_point_colors:
         raise ValueError("The stroke protocol supports a single colour per stroke")
     if not binary:

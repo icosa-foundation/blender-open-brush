@@ -7,8 +7,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .scene_objects import components, transform
-from .shared.grease_pencil_strokes import srgb_to_linear
-from .shared.brush_sizes import UNITS_TO_METERS
+from .grease_pencil_strokes import srgb_to_linear
+from .brush_sizes import UNITS_TO_METERS
 
 _SWAP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 

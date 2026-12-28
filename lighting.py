@@ -6,8 +6,8 @@ import bpy
 from mathutils import Matrix
 
 from .scene_objects import attach, components, rotation, transform
-from .shared.brush_sizes import UNITS_TO_METERS
-from .shared.grease_pencil_strokes import srgb_to_linear
+from .brush_sizes import UNITS_TO_METERS
+from .grease_pencil_strokes import srgb_to_linear
 
 _LIGHT_TYPES = {0: "SPOT", 1: "SUN", 2: "POINT"}
 _STROKE_TYPES = {'MESH', 'CURVE', 'GREASEPENCIL'}

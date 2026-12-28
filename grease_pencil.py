@@ -3,8 +3,8 @@
 import bpy
 import numpy as np
 
-from .shared.brush_sizes import UNITS_TO_METERS, radii_from_width
-from .shared.grease_pencil_strokes import (
+from .brush_sizes import UNITS_TO_METERS, radii_from_width
+from .grease_pencil_strokes import (
     StrokeData, _write_tail, add_strokes, new_grease_pencil, new_grease_pencil_object, srgb_to_linear)
 from .playback import set_frames
 from .sketch import rotation_matrices

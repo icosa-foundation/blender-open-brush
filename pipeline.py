@@ -5,8 +5,8 @@ import numpy as np
 
 from .brush_meshes import BrushLibrary, create_meshes, find_render_engine_package
 from .grease_pencil import append_drawing, convert_stroke, create_grease_pencil
-from .shared.brush_mappings import assign_render_engine_brush
-from .shared.grease_pencil_strokes import new_grease_pencil, new_grease_pencil_object
+from .brush_mappings import assign_render_engine_brush
+from .grease_pencil_strokes import new_grease_pencil, new_grease_pencil_object
 from .sketch import Layer, SketchStroke
 from .steps import run_steps
 

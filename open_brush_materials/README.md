@@ -9,8 +9,8 @@ what happens to each point becomes a Geometry Nodes modifier. Both can be edited
 The shaders come from [three-icosa](https://github.com/icosa-foundation/three-icosa), which has them as GLSL.
 There are 105 brushes.
 
-This is a Python package for other add-ons to include, not an add-on.
-[blender-tilt-importer](https://github.com/icosa-foundation/blender-tilt-importer) uses it for `.tilt` and glTF files.
+This is part of the [Open Brush add-on](../README.md), which uses it for `.tilt` files, glTF files and live painting.
+It doesn't depend on the rest of the add-on.
 
 ## Use
 
@@ -38,7 +38,7 @@ Meshes need these attributes. Anything that isn't there counts as zero.
 | `normal_data` | The same, for brushes that keep something else in place of normals, like particles' centers |
 
 Positions, distances and directions in them are in meters, with Blender's axes. This is how
-blender-tilt-importer makes its meshes.
+the add-on makes its meshes.
 
 ## What to expect
 
@@ -81,8 +81,8 @@ node tools/update_from_three_icosa.mjs
 Run the tests with:
 
 ```
-python tests/test_compile.py
-blender -b --factory-startup --python-exit-code 1 -P tests/test_build.py
+python tests/test_materials_compile.py
+blender -b --factory-startup --python-exit-code 1 -P tests/test_materials_build.py
 ```
 
 ## License

@@ -5,7 +5,7 @@ import math
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 
-from .shared.brush_sizes import UNITS_TO_METERS
+from .brush_sizes import UNITS_TO_METERS
 
 
 def components(value, count):

@@ -38,7 +38,7 @@ hold two, so `newglb` drops the rest.
 ## The work
 
 Start with a current export, because the sample used so far is older and has neither Electricity nor Smoke. Shader
-changes go in `blender-open-brush-materials` first, then get copied into this repo with `tools/sync_shared.py`.
+changes go in `open_brush_materials/`.
 
 1. **Make a test sketch.** Put all 20 baked brushes in one sketch, then export it from current Open Brush as `newglb`
    and older `glb`. Keep the `.tilt` too.

@@ -1,9 +1,8 @@
-# Open Brush Blender Connector
+# Live painting
+
+Part of the [Open Brush add-on](../README.md).
 
 Stream your Open Brush drawings directly into Blender in real-time! Choose Grease Pencil, Mesh or Curves as you paint.
-
-![Open Brush to Blender](https://img.shields.io/badge/Open%20Brush-Blender-orange)
-![Blender 5.0+](https://img.shields.io/badge/Blender-5.0%2B-blue)
 
 ## Features
 
@@ -16,28 +15,9 @@ Stream your Open Brush drawings directly into Blender in real-time! Choose Greas
 
 ## Requirements
 
-- **Blender 5.0 or later**
+- The [Open Brush add-on](../README.md) installed in Blender 4.5 or later
 - **Open Brush** running locally or on a reachable device, or your own sender
 - Windows, macOS, or Linux
-
-## Installation
-
-### Method 1: Blender Extensions (Recommended)
-
-1. Download the latest release as a `.zip` file
-2. In Blender, go to **Edit → Preferences → Extensions**
-3. Click **Install from Disk** and select the downloaded `.zip` file
-4. Enable the "HTTP Listener" extension
-
-### Method 2: Manual Installation
-
-1. Clone or download this repository
-2. Copy the entire folder to your Blender extensions directory:
-   - **Windows**: `%APPDATA%\Blender Foundation\Blender\5.0\extensions\user_default\`
-   - **macOS**: `~/Library/Application Support/Blender/5.0/extensions/user_default/`
-   - **Linux**: `~/.config/blender/5.0/extensions/user_default/`
-3. Restart Blender
-4. Enable the addon in **Edit → Preferences → Extensions**
 
 ## Quick Start
 
@@ -70,14 +50,12 @@ when the next batch arrives. Existing geometry stays in its original form.
 | Mesh | Brush meshes, node materials and animation | Indexed brush meshes and GPU animation |
 | Curves | Editable 3D poly splines with bevels | Brush shaders on the paths |
 
-Enable the [Open Brush Importer](https://github.com/icosa-foundation/blender-tilt-importer)
-for the shared pipeline. Mesh also requires the
+Mesh and the Open Brush renderer need the
 [Open Brush Render Engine](https://github.com/andybak/open_brush_blender/tree/stroke-normals)
 add-on. Only rendering with Open Brush requires its wgpu installation.
-With no importer, Grease Pencil and Curves still work with **Keep Current**.
 
 For **Mesh + EEVEE**, use Rendered shading to see camera-facing particles. Set **Additive Boost**
-before starting a stream. Later, adjust it on the stream root. The connector uses your existing
+before starting a stream. Later, adjust it on the stream root. Live painting uses your existing
 lights, world and compositor. Use a lit scene for shaded brushes.
 
 Live batches append to a dedicated stream object. Grease Pencil uses the current frame.
@@ -86,21 +64,21 @@ Curves use a single color per stroke and Blender's path orientation.
 
 ### Stroke format
 
-With **HTTP Listener** selected, choose **Stroke Format** in the extension preferences,
+With **HTTP Listener** selected, choose **Stroke Format** in the add-on's preferences,
 then register again. **Auto** asks Open Brush once whether it supports OBS1. It requests
-binary if both the Open Brush build and the importer support it, otherwise legacy text.
+binary if the Open Brush build supports it, otherwise legacy text.
 Choose JSON for easy inspection. Gzip is negotiated separately and applies to new POSTs
 of at least 4096 bytes. Polling remains text-only.
 
-**Legacy Text** retains the original commands and works without the importer.
+**Legacy Text** retains the original commands.
 [PR 1262](https://github.com/icosa-foundation/open-brush/pull/1262) added absolute widths.
 Older builds without absolute widths cannot reliably reproduce scaled strokes.
-Text omits the seed and clock, so the connector estimates scale, derives a seed from the path
+Text omits the seed and clock, so the add-on estimates scale, derives a seed from the path
 and uses 16 ms per point. The new formats preserve these values directly.
 
 ### Send a stroke
 
-Start the Blender listener and enable the importer. A sender needs no registration.
+Start the Blender listener. A sender needs no registration.
 This example draws a red Ink stroke in Blender.
 
 ```sh
@@ -112,7 +90,7 @@ To draw in an updated Open Brush build, send the same POST to
 `http://127.0.0.1:40074/api/v1/strokes`. A successful response means queued for the main
 thread. A brush name must resolve in the receiving app. Use the brush GUID for portability.
 For example, from Python, `stroke_wire.post_stroke(url, stroke, binary=True, compress=True)`
-sends one importer `SketchStroke` in its own coordinate space. Apply layer transforms first
+sends one `SketchStroke` in its own coordinate space. Apply layer transforms first
 when sending a drawing in scene space. Both formats use a single color per stroke.
 
 | JSON field | Meaning |
@@ -131,7 +109,7 @@ pressure 1 and 16 ms per point from zero. Timestamps are unsigned 32-bit sketch 
 
 ### Receive strokes
 
-The [standalone Python receiver](examples/receive_strokes.py) prints the brush and point
+The [standalone Python receiver](../examples/receive_strokes.py) prints the brush and point
 count for each JSON stroke. It uses only the Python 3 standard library. From the repository
 root, run `python3 examples/receive_strokes.py`. It listens on this computer on port 8081,
 so it can run alongside Blender.
@@ -189,7 +167,7 @@ no padding. Python's `struct` layouts are `<4sI16s6fiI` for the 56-byte header a
 
 ### "Failed to connect to Open Brush"
 - Make sure Open Brush is running
-- Check the host and callback addresses in the connector preferences
+- Check the host and callback addresses in the add-on's preferences
 - Try clicking **Register with Open Brush** again
 
 ### Strokes not appearing
@@ -199,7 +177,7 @@ no padding. Python's `struct` layouts are `<4sI16s6fiI` for the 56-byte header a
 
 ### Strokes are too small/large
 - Brush size is controlled by Open Brush's brush size setting
-- Each brush has its own size range (see `brush_sizes.py`)
+- Each brush has its own size range (see `../brush_sizes.py`)
 - Sketches arrive at life size: 10 Open Brush units = 1 Blender meter
 
 ### Coordinate mismatch
@@ -210,7 +188,7 @@ no padding. Python's `struct` layouts are `<4sI16s6fiI` for the 56-byte header a
 
 ### Customizing Brush Mappings
 
-Edit `brush_mappings.py` to customize how Open Brush brushes map to Blender properties:
+Edit `../brush_mappings.py` to customize how Open Brush brushes map to Blender properties:
 
 ```python
 "brush-guid-here": BrushMapping(
@@ -224,7 +202,7 @@ Edit `brush_mappings.py` to customize how Open Brush brushes map to Blender prop
 
 ### Port Configuration
 
-Set the listener port (default 8080) and callback host in the connector preferences.
+Set the listener port (default 8080) and callback host in the add-on's preferences.
 For Quest, enable Flags.EnableApiRemoteCalls in Open Brush and set the callback host to
 the Blender computer's LAN address on your trusted network.
 

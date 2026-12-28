@@ -3,8 +3,8 @@
 import bpy
 
 from .environment import color32
-from .shared.brush_sizes import UNITS_TO_METERS
-from .shared.open_brush_materials.glow import _compositor
+from .brush_sizes import UNITS_TO_METERS
+from .open_brush_materials.glow import _compositor
 
 
 def add_fog(context, env):

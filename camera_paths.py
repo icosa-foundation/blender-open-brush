@@ -7,7 +7,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from .scene_objects import attach, camera_rotation, transform
-from .shared.brush_sizes import UNITS_TO_METERS
+from .brush_sizes import UNITS_TO_METERS
 
 
 def _hermite(t, a, u, b, v):

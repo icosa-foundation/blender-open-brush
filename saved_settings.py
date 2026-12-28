@@ -41,7 +41,7 @@ def save(key, settings, names):
     try:
         file.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except OSError as e:
-        print(f"Open Brush Importer: couldn't save the import settings: {e}")
+        print(f"Open Brush: couldn't save the import settings: {e}")
 
 
 def restore(key, settings, names):

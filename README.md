@@ -1,7 +1,8 @@
-# Open Brush Importer for Blender
+# Open Brush for Blender
 
 Import [Open Brush](https://openbrush.app/) and Tilt Brush sketches (`.tilt`) into Blender, as Grease Pencil, meshes or curves.
 Sketches exported as glTF get their real brush materials too.
+Or [paint in Open Brush and watch the strokes appear in Blender](live_painting/README.md).
 
 ## Install
 
@@ -10,6 +11,9 @@ Needs Blender 4.5 or later.
 1. Build the add-on: `blender --command extension build --source-dir .`
 2. In Blender, go to **Edit > Preferences > Get Extensions**, choose **Install from Disk** in the
    menu at the top right, and select the `.zip` file.
+
+If you have the separate Open Brush Blender Connector add-on, disable it and restart Blender. Live painting is
+part of this add-on now, and its connection settings need entering again.
 
 ## Use
 
@@ -26,8 +30,7 @@ changes the engine for the whole scene after a successful import.
 | Mesh | Blender meshes with node materials and motion modifiers | Indexed brush meshes with WGSL shaders and GPU particle animation |
 | Curves | Editable 3D poly splines with bevels | Brush shaders on the editable paths |
 
-The [Open Brush Blender Connector](https://github.com/icosa-foundation/openbrush-blender-connector)
-uses the same creation code when both extensions are enabled. Live batches append to the scene
+[Live painting](live_painting/README.md) makes strokes in the same way. They are added to the scene
 without loading a sketch environment.
 
 For Mesh or Open Brush rendering, enable the [Open Brush Render Engine add-on with shared stroke replay](https://github.com/andybak/open_brush_blender/tree/stroke-normals).
@@ -93,7 +96,7 @@ You get a collection for each layer, holding one mesh and material for each brus
 the empty they are parented to.
 
 For EEVEE and Cycles, materials are Open Brush's own shaders, turned into Blender nodes by
-[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials).
+[open_brush_materials](open_brush_materials/README.md).
 
 **Additive ribbons in EEVEE** can draw the same colour twice in Open Brush, once per face.
 When the importer merges those faces on a quad strip, it combines the two matching contributions
@@ -179,25 +182,31 @@ This is about `.tilt` files.
 
 ## Development
 
-`shared/` holds copies of files from
-[openbrush-blender-connector](https://github.com/icosa-foundation/openbrush-blender-connector),
-[open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools) and
-[blender-open-brush-materials](https://github.com/icosa-foundation/blender-open-brush-materials). Edit them there, commit,
-then run `python tools/sync_shared.py`. Use `--check` to see if they are out of date.
+| Folder | What's in it |
+|---|---|
+| `live_painting/` | Receives strokes from Open Brush |
+| `open_brush_materials/` | The brushes as Blender materials. It doesn't depend on the rest of the add-on |
+| `shared/` | A copy of `tilt.py` from [open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools) |
+
+Edit `tilt.py` in open-brush-python-tools, commit, then run `python tools/sync_shared.py`. Use `--check` to see if
+the copy is out of date.
 
 To refresh the bundled preset values in `environments.json`, run
 `python tools/sync_environments.py /path/to/open-brush`. The script extracts colors, rotations,
 intensities and fog from Open Brush's `Assets/Resources/Environments` Unity assets.
 
-Run the tests with these. The mesh ones need a copy of `open_brush_blender` next to this repo.
+Run the tests with these. The mesh and live painting ones need a copy of `open_brush_blender` next to this repo.
 
 ```
 blender -b --factory-startup --python-exit-code 1 -P tests/test_import.py
 blender -b --factory-startup --python-exit-code 1 -P tests/test_gltf.py
+blender -b --factory-startup --python-exit-code 1 -P tests/test_stream.py
+blender -b --factory-startup --python-exit-code 1 -P tests/test_materials_build.py
+python tests/test_materials_compile.py
 ```
 
 ## License
 
 MIT, except `environments.json` (adapted from [Open Brush](https://github.com/icosa-foundation/open-brush)),
-`shared/tilt.py` and `shared/open_brush_materials/`, which are Apache 2.0 (see `shared/LICENSE-tilt.txt`
-and `shared/open_brush_materials/LICENSE`).
+`shared/tilt.py` and `open_brush_materials/`, which are Apache 2.0 (see `shared/LICENSE-tilt.txt`
+and `open_brush_materials/LICENSE`).

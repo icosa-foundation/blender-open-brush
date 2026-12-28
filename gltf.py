@@ -15,9 +15,9 @@ import numpy as np
 
 from .brush_meshes import COLOR_ATTR, _to_linear
 from .saved_settings import remember
-from .shared.open_brush_materials.brushes import find_brush, is_particle
-from .shared.open_brush_materials.build import apply_brush
-from .shared.open_brush_materials.glow import add_glow
+from .open_brush_materials.brushes import find_brush, is_particle
+from .open_brush_materials.build import apply_brush
+from .open_brush_materials.glow import add_glow
 
 EXTENSION = "GOOGLE_tilt_brush_material"
 BAKED_GENERATOR = "Open Brush UnityGLTF Exporter"
@@ -147,7 +147,7 @@ class _Reader:
                 continue
             data = np.concatenate([part[name] for part in self.parts])
             if len(data) != len(mesh.vertices):
-                print(f"Open Brush Importer: {mesh.name} has {len(mesh.vertices)} vertices but {len(data)} for {name}")
+                print(f"Open Brush: {mesh.name} has {len(mesh.vertices)} vertices but {len(data)} for {name}")
                 continue
             is_color = name == COLOR_ATTR
             attribute = mesh.attributes.new(name, 'FLOAT_COLOR' if is_color else 'FLOAT_VECTOR', 'POINT')

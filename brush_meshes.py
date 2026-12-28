@@ -11,8 +11,8 @@ import numpy as np
 
 from . import quill_brushes
 from .playback import set_frames
-from .shared.brush_sizes import UNITS_TO_METERS
-from .shared.open_brush_materials.build import apply_brush
+from .brush_sizes import UNITS_TO_METERS
+from .open_brush_materials.build import apply_brush
 
 RENDER_ENGINE = 'OPENBRUSH'
 COLOR_ATTR = "Col"
@@ -64,7 +64,7 @@ class BrushLibrary:
             )
         except (ArithmeticError, AssertionError, LookupError, ValueError) as e:
             # One awkward stroke shouldn't lose the whole sketch
-            print(f"Open Brush Importer: {brush.durable_name} couldn't draw a stroke with {len(stroke.positions)} points: {e!r}")
+            print(f"Open Brush: {brush.durable_name} couldn't draw a stroke with {len(stroke.positions)} points: {e!r}")
             return None
 
 

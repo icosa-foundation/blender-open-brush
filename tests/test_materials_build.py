@@ -1,4 +1,4 @@
-"""Run with: blender -b --factory-startup --python-exit-code 1 -P tests/test_build.py"""
+"""Run with: blender -b --factory-startup --python-exit-code 1 -P tests/test_materials_build.py"""
 
 import sys
 import tempfile
@@ -98,7 +98,7 @@ class BuildTest(unittest.TestCase):
         def capture(location):
             scene.camera.location = location
             scene.camera.rotation_euler = (-Vector(location)).to_track_quat('-Z', 'Y').to_euler()
-            return self.render(32, 'BLENDER_EEVEE')
+            return self.render(32, 'BLENDER_EEVEE' if bpy.app.version >= (5, 0, 0) else 'BLENDER_EEVEE_NEXT')
         for location in [(0, 0, 5), (5, 0, 0), (0, -5, 0)]:
             pixels = capture(location)
             self.assertGreater(pixels[16][16][0], pixels[0][0][0] + 0.4)

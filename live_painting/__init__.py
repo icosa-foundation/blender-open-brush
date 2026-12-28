@@ -1,8 +1,5 @@
-bl_info = {
-    "name": "HTTP Listener",
-    "blender": (3, 4, 0),
-    "category": "System",
-}
+"""Receive strokes from Open Brush as they are painted."""
+
 import bpy
 import threading
 import json
@@ -10,28 +7,16 @@ import http.server
 import zlib
 import socketserver
 import queue
-import importlib
 from urllib.parse import unquote_plus
 from bpy.props import EnumProperty, StringProperty, IntProperty
 from bpy.types import AddonPreferences, PropertyGroup
 
-# Import the module with a distinct name to avoid conflict
+from ..additive import MAX_BOOST
+from ..pipeline import EEVEE, ENGINES, GEOMETRIES
 from . import stroke_wire
-from . import stroke_consumer as stroke_consumer_module
-from . import grease_pencil_stroke_consumer as gp_consumer_module
-from . import curve_stroke_consumer as curve_consumer_module
-from . import brush_mappings as brush_mappings_module
+from .stroke_consumer import StrokeConsumer
 
-if "bpy" in locals():
-    importlib.reload(stroke_consumer_module)
-    importlib.reload(brush_mappings_module)
-    importlib.reload(gp_consumer_module)
-    importlib.reload(curve_consumer_module)
-
-from .import_stroke_consumer import ImportStrokeConsumer, importer, configuration_error
-from .grease_pencil_stroke_consumer import GreasePencilStrokeConsumer
-from .curve_stroke_consumer import CurveStrokeConsumer
-
+ADDON = __package__.rpartition(".")[0]
 DEFAULT_LISTENER_PORT = 8080
 DEFAULT_OB_HOST = "localhost"
 DEFAULT_OB_PORT = 40074
@@ -42,24 +27,22 @@ active_listener_port = DEFAULT_LISTENER_PORT
 log_incoming = False
 polling_active = False
 stroke_queue = queue.Queue()
-STROKE_CONSUMER_INSTANCE = None  # Will be set based on preference
+consumer = StrokeConsumer(stroke_queue)
+registered = False
 
-def get_stroke_consumer():
-    """Get the appropriate stroke consumer based on user preference."""
-    global STROKE_CONSUMER_INSTANCE
-    
-    kind = bpy.context.scene.openbrush_settings.stroke_type
-    if importer():
-        consumer = ImportStrokeConsumer
-    elif kind == 'CURVE':
-        consumer = CurveStrokeConsumer
-    elif kind == 'GREASE_PENCIL':
-        consumer = GreasePencilStrokeConsumer
-    else:
-        raise RuntimeError("Enable or update the Open Brush Importer for Mesh")
-    if not isinstance(STROKE_CONSUMER_INSTANCE, consumer):
-        STROKE_CONSUMER_INSTANCE = consumer(stroke_queue)
-    return STROKE_CONSUMER_INSTANCE
+
+def old_connector_enabled():
+    """Live painting used to be a separate add-on, which uses the same names in Blender."""
+    return any(name.rpartition(".")[2] == "openbrush_blender_connector"
+               for name in bpy.context.preferences.addons.keys())
+
+
+def configuration_error(context):
+    from .. import engine_error
+    settings = context.scene.openbrush_settings
+    engine = context.scene.render.engine if settings.render_engine == 'CURRENT' else settings.render_engine
+    return engine_error(settings.stroke_type, engine)
+
 
 def _update_log_incoming(self, context):
     global log_incoming
@@ -71,7 +54,7 @@ def _generate_client_id():
 
 
 class OpenBrushAddonPreferences(AddonPreferences):
-    bl_idname = __name__
+    bl_idname = ADDON
 
     openbrush_host: StringProperty(
         name="Open Brush Host",
@@ -108,7 +91,7 @@ class OpenBrushAddonPreferences(AddonPreferences):
     )
     stroke_format: EnumProperty(
         name="Stroke Format",
-        items=[('AUTO', "Auto", "Prefer binary when both the sender and importer support it"),
+        items=[('AUTO', "Auto", "Prefer binary when Open Brush supports it"),
                ('BINARY', "Binary", "Fixed OBS1 records with complete stroke metadata"),
                ('JSON', "JSON", "One self-contained stroke per POST"),
                ('TEXT', "Legacy Text", "Separate brush and path commands")],
@@ -138,6 +121,12 @@ class OpenBrushAddonPreferences(AddonPreferences):
     def draw(self, context):
         global httpd, polling_active
         layout = self.layout
+
+        if not registered:
+            col = layout.column(align=True)
+            col.label(text="Live painting is using the old Open Brush Blender Connector.", icon='INFO')
+            col.label(text="Disable that add-on and restart Blender to use this one.", icon='BLANK1')
+            return
 
         layout.prop(self, "connection_mode")
 
@@ -185,23 +174,16 @@ class OpenBrushSettings(PropertyGroup):
     stroke_type: EnumProperty(
         name="Stroke Type",
         description="Choose how strokes are created in Blender",
-        items=[
-            ('GREASE_PENCIL', "Grease Pencil", "Create strokes as Grease Pencil objects"),
-            ('CURVE', "Curves", "3D poly splines with editable radii"),
-            ('MESH', "Mesh", "Brush geometry from the Open Brush Importer"),
-        ],
+        items=GEOMETRIES,
         default='GREASE_PENCIL',
     )
     render_engine: EnumProperty(
         name="Render Engine", description="Applied to the whole scene when the next stroke arrives",
-        items=[('CURRENT', "Keep Current", "Leave the render engine unchanged"),
-               ('BLENDER_EEVEE', "EEVEE", "Blender real-time renderer"),
-               ('CYCLES', "Cycles", "Blender path tracer"),
-               ('OPENBRUSH', "Open Brush", "Brush shaders with wgpu")],
+        items=ENGINES,
         default='CURRENT',
     )
     additive_boost: bpy.props.FloatProperty(
-        name="Additive Boost", min=0, max=4, default=0,
+        name="Additive Boost", min=0, max=MAX_BOOST, default=0,
         description="Initial boost for a new EEVEE mesh stream. Adjust it on the stream root afterwards")
     last_error: StringProperty(options={'SKIP_SAVE', 'HIDDEN'})
 
@@ -316,7 +298,7 @@ def poll_open_brush():
     """Blender timer — spawns a thread to fetch strokes, returns next interval."""
     if not polling_active:
         return None  # returning None unregisters the timer
-    addon = bpy.context.preferences.addons.get(__name__)
+    addon = bpy.context.preferences.addons.get(ADDON)
     if not addon:
         return None
     prefs = addon.preferences
@@ -333,7 +315,7 @@ def process_stroke_queue():
         try:
             if not configuration_error(bpy.context):
                 settings.last_error = ""
-                get_stroke_consumer().process_queue()
+                consumer.process_queue()
         except Exception as exc:
             # An individual bad stroke must not unregister Blender's timer.
             import traceback
@@ -347,7 +329,7 @@ class HTTP_LISTENER_OT_toggle(bpy.types.Operator):
 
     def execute(self, context):
         global httpd, polling_active
-        prefs = context.preferences.addons[__name__].preferences
+        prefs = context.preferences.addons[ADDON].preferences
 
         if prefs.connection_mode == 'HTTP_LISTENER':
             if httpd is None:
@@ -369,15 +351,11 @@ class HTTP_LISTENER_OT_toggle(bpy.types.Operator):
 
         return {'FINISHED'}
 
-def registration_command(base_url, prefs, available):
+def registration_command(base_url, prefs):
     """Negotiate once per HTTP callback. The old API returns 'unknown query'."""
     import urllib.request
     import urllib.error
     fmt = prefs.stroke_format
-    if not available:
-        if fmt not in ('AUTO', 'TEXT'):
-            raise ValueError("Enable or update Open Brush Importer for JSON or binary")
-        fmt = 'TEXT'
     if fmt != 'TEXT':
         try:
             with urllib.request.urlopen(base_url + "?query.strokes.format", timeout=3) as response:
@@ -405,13 +383,13 @@ class HTTP_LISTENER_OT_register(bpy.types.Operator):
         import urllib.request
         import urllib.error
         try:
-            prefs = context.preferences.addons[__name__].preferences
+            prefs = context.preferences.addons[ADDON].preferences
             ob_host = prefs.openbrush_host
             ob_port = prefs.openbrush_port
 
             base_url = f"http://{ob_host}:{ob_port}/api/v1"
             if prefs.connection_mode == 'HTTP_LISTENER':
-                command, fmt = registration_command(base_url, prefs, importer() is not None)
+                command, fmt = registration_command(base_url, prefs)
             else:
                 if not prefs.client_id:
                     prefs.client_id = _generate_client_id()
@@ -438,7 +416,7 @@ class HTTP_LISTENER_OT_generate_client_id(bpy.types.Operator):
     bl_description = "Generate a random short client ID for Poll mode"
 
     def execute(self, context):
-        prefs = context.preferences.addons[__name__].preferences
+        prefs = context.preferences.addons[ADDON].preferences
         prefs.client_id = _generate_client_id()
         self.report({'INFO'}, f"Client ID set to {prefs.client_id}")
         return {'FINISHED'}
@@ -456,7 +434,7 @@ class HTTP_LISTENER_OT_detect_lan_ip(bpy.types.Operator):
             s.connect(("8.8.8.8", 80))
             ip = s.getsockname()[0]
             s.close()
-            prefs = context.preferences.addons[__name__].preferences
+            prefs = context.preferences.addons[ADDON].preferences
             prefs.callback_host = ip
             self.report({'INFO'}, f"Callback host set to {ip}")
         except Exception as e:
@@ -475,12 +453,12 @@ class HTTP_LISTENER_PT_panel(bpy.types.Panel):
         global httpd, polling_active
         layout = self.layout
         settings = context.scene.openbrush_settings
-        prefs = context.preferences.addons[__name__].preferences
+        prefs = context.preferences.addons[ADDON].preferences
 
         layout.prop(settings, "stroke_type", text="Geometry")
         layout.prop(settings, "render_engine")
         engine = context.scene.render.engine if settings.render_engine == 'CURRENT' else settings.render_engine
-        if settings.stroke_type == 'MESH' and engine == 'BLENDER_EEVEE':
+        if settings.stroke_type == 'MESH' and engine == EEVEE:
             layout.prop(settings, "additive_boost", slider=True)
         problem = configuration_error(context)
         error = problem or settings.last_error
@@ -510,9 +488,12 @@ class HTTP_LISTENER_PT_panel(bpy.types.Panel):
 
 
 def register():
-    global log_incoming
+    global log_incoming, registered
     bpy.utils.register_class(OpenBrushAddonPreferences)
-    prefs = bpy.context.preferences.addons.get(__name__)
+    if old_connector_enabled():
+        return
+    registered = True
+    prefs = bpy.context.preferences.addons.get(ADDON)
     if prefs:
         log_incoming = prefs.preferences.log_incoming
     bpy.utils.register_class(OpenBrushSettings)
@@ -526,6 +507,11 @@ def register():
     bpy.app.timers.register(process_stroke_queue)
 
 def unregister():
+    global polling_active, registered
+    bpy.utils.unregister_class(OpenBrushAddonPreferences)
+    if not registered:
+        return
+    registered = False
     bpy.utils.unregister_class(HTTP_LISTENER_OT_toggle)
     bpy.utils.unregister_class(HTTP_LISTENER_OT_register)
     bpy.utils.unregister_class(HTTP_LISTENER_OT_generate_client_id)
@@ -534,15 +520,10 @@ def unregister():
 
     del bpy.types.Scene.openbrush_settings
     bpy.utils.unregister_class(OpenBrushSettings)
-    bpy.utils.unregister_class(OpenBrushAddonPreferences)
 
-    global polling_active
     polling_active = False  # causes poll_open_brush timer to self-unregister
     stop_http_server()
     try:
         bpy.app.timers.unregister(process_stroke_queue)
     except Exception:
         pass
-
-if __name__ == "__main__":
-    register()

@@ -1,4 +1,4 @@
-"""Import Open Brush and Tilt Brush sketches (.tilt) as Grease Pencil, meshes or curves."""
+"""Open Brush in Blender: import sketches (.tilt and glTF), or receive strokes as they are painted."""
 
 import importlib.util
 import struct
@@ -8,13 +8,13 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
-from . import saved_settings
+from . import live_painting, saved_settings
 from .pipeline import GEOMETRIES, ENGINES, EEVEE
 from .additive import MAX_BOOST
 from .brush_meshes import RENDER_ENGINE, find_render_engine_package
 from .gltf import OpenBrushGltfSettings, draw_import, glTF2ImportUserExtension  # Blender's glTF importer uses these
 from .importer import MeshesUnavailable, import_tilt, import_tilt_steps
-from .shared.open_brush_materials.glow import add_glow
+from .open_brush_materials.glow import add_glow
 from .shared.tilt import BadTilt
 from .steps import run_steps
 
@@ -287,9 +287,11 @@ def register():
     saved_settings.register()
     bpy.utils.register_class(IMPORT_SCENE_OT_tilt)
     bpy.types.TOPBAR_MT_file_import.append(_menu_import)
+    live_painting.register()
 
 
 def unregister():
+    live_painting.unregister()
     bpy.types.TOPBAR_MT_file_import.remove(_menu_import)
     bpy.utils.unregister_class(IMPORT_SCENE_OT_tilt)
     saved_settings.unregister()

@@ -533,7 +533,7 @@ class MeshImportTest(ImportTestCase):
                             self.assertEqual(bool(ramps), sky)
 
     def test_eevee_additive_boost_is_local_and_adjustable(self):
-        from open_brush_importer.shared.open_brush_materials.build import get_material
+        from open_brush_importer.open_brush_materials.build import get_material
         highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"
         points = line((0, R, 0, R), count=20)
         dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
@@ -638,7 +638,7 @@ class MeshImportTest(ImportTestCase):
         self.assertFalse(hasattr(capture(), "recorded"))
 
     def test_matte_hull_shows_inside_faces_without_changing_gltf(self):
-        from open_brush_importer.shared.open_brush_materials.build import get_material
+        from open_brush_importer.open_brush_materials.build import get_material
         guid = "79348357-432d-4746-8e29-0e25c112e3aa"
         shared = get_material(guid)
         original = shared.use_backface_culling

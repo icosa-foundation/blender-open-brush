@@ -7,7 +7,7 @@ import bpy
 from mathutils import Vector
 
 from .scene_objects import components, rotation
-from .shared.grease_pencil_strokes import srgb_to_linear
+from .grease_pencil_strokes import srgb_to_linear
 
 PRESETS = json.loads(Path(__file__).with_name("environments.json").read_text())
 

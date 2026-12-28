@@ -1,8 +1,5 @@
 """
 Turns Open Brush strokes into Grease Pencil strokes.
-
-Shared with the .tilt importer (blender-tilt-importer), which includes a copy of this
-file, brush_sizes.py and brush_mappings.py. Keep these three free of streaming code.
 """
 
 from dataclasses import dataclass

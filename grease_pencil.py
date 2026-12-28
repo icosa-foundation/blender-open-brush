@@ -4,7 +4,8 @@ import bpy
 import numpy as np
 
 from .shared.brush_sizes import UNITS_TO_METERS, radii_from_width
-from .shared.grease_pencil_strokes import StrokeData, _write_tail, add_strokes, new_grease_pencil, srgb_to_linear
+from .shared.grease_pencil_strokes import (
+    StrokeData, _write_tail, add_strokes, new_grease_pencil, new_grease_pencil_object, srgb_to_linear)
 from .playback import set_frames
 from .sketch import rotation_matrices
 
@@ -72,7 +73,7 @@ def create_grease_pencil(context, name, layers, timing=None) -> bpy.types.Object
         append_drawing(gp, drawing, layer, timing)
         gp_layer.hide = not layer.visible
 
-    ob = bpy.data.objects.new(name, gp)
+    ob = new_grease_pencil_object(name, gp)
     context.collection.objects.link(ob)
     if timing:
         timing.add_modifier(ob)

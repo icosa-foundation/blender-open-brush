@@ -43,6 +43,13 @@ def new_grease_pencil(name: str):
     return gp_data
 
 
+def new_grease_pencil_object(name: str, gp_data):
+    """New object for Open Brush strokes, which Blender's lights and World would otherwise tint or darken."""
+    ob = bpy.data.objects.new(name, gp_data)
+    ob.use_grease_pencil_lights = False
+    return ob
+
+
 def get_or_create_material(brush_guid: Optional[str], color):
     """The material shared by all strokes made with a brush. ``color`` is only used if it's new."""
     mapping = get_brush_mapping(brush_guid)
@@ -120,7 +127,8 @@ def add_strokes(gp_data, drawing, strokes) -> None:
     write("position", 'FLOAT_VECTOR', "vector", np.concatenate([s.positions for s in strokes]), 0.0)
     write("radius", 'FLOAT', "value", np.concatenate([s.radii for s in strokes]), 0.01)
     write("opacity", 'FLOAT', "value", opacities, 1.0)
-    write("vertex_color", 'FLOAT_COLOR', "color", np.column_stack([colors, opacities]), 0.0)
+    # Alpha is how much of this color replaces the material's, not the stroke's opacity
+    write("vertex_color", 'FLOAT_COLOR', "color", np.column_stack([colors, np.ones(len(colors))]), 0.0)
     _write_tail(drawing, "material_index", 'INT', 'CURVE', "value",
                 np.array([slots[s.brush_guid] for s in strokes], dtype=np.int32), 0)
 

@@ -258,6 +258,23 @@ class GreasePencilImportTest(ImportTestCase):
         self.assertEqual(multiply, [(0.214, 0, 0, 1), grey, (0, 0, 0.214, 1)])
         self.assertEqual(add, [(1, 0.214, 0.214, 1), grey, (0.214, 0.214, 1, 1)])
 
+    def test_soft_brush_keeps_its_color(self):
+        smoke = "70d79cca-b159-4f35-990c-f02193947fe8"  # Drawn at 0.6 opacity
+        ob = self.load([stroke(0, line())], BrushIndex=[smoke])
+        for point in self.drawing(ob).strokes[0].points:
+            self.assertVector(point.vertex_color, (1, 0, 0, 1))
+            self.assertAlmostEqual(point.opacity, 0.6)
+
+    def test_scene_lighting_leaves_stroke_colors_alone(self):
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
+        self.addCleanup(setattr, scene, "world", scene.world)
+        self.assertFalse(self.load([stroke(0, line())]).use_grease_pencil_lights)
+        write_tilt(self.path, [stroke(0, line())])
+        bpy.ops.import_scene.tilt(filepath=self.path, import_as='GREASE_PENCIL', render_engine=addon.EEVEE,
+                                  use_stroke_lights=True)
+        self.assertFalse(bpy.context.object.use_grease_pencil_lights)
+
     def test_skips_unusable_strokes(self):
         write_tilt(self.path, [stroke(0, line(count=1)), stroke(0, [((math.nan, 0, 0), IDENTITY, 1)] * 2),
                                stroke(0, line())])

@@ -6,7 +6,7 @@ import numpy as np
 from .brush_meshes import BrushLibrary, create_meshes, find_render_engine_package
 from .grease_pencil import append_drawing, convert_stroke, create_grease_pencil
 from .shared.brush_mappings import assign_render_engine_brush
-from .shared.grease_pencil_strokes import new_grease_pencil
+from .shared.grease_pencil_strokes import new_grease_pencil, new_grease_pencil_object
 from .sketch import Layer, SketchStroke
 from .steps import run_steps
 
@@ -102,7 +102,7 @@ def create_strokes_steps(context, name, layers, geometry, *, timing=None, open_b
         return create_grease_pencil(context, name, layers, timing), 0, 0
     layer, = layers
     if target is None:
-        target = bpy.data.objects.new(name, new_grease_pencil(name))
+        target = new_grease_pencil_object(name, new_grease_pencil(name))
         context.collection.objects.link(target)
     gp = target.data
     gp_layer = gp.layers[0] if gp.layers else gp.layers.new(layer.name)

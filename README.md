@@ -119,8 +119,9 @@ lights still contribute, so remove the startup light for a closer match. Turn bo
 current lighting and World.
 
 For Grease Pencil and Curves, these are off by default unless you use the Open Brush renderer, so importing
-leaves your lighting and World alone. They have their own settings, separate from the ones for meshes. Lights
-change how Grease Pencil strokes are shaded. To avoid that, turn off **Lights** in the layer's settings.
+leaves your lighting and World alone. They have their own settings, separate from the ones for meshes.
+In EEVEE and Cycles, Grease Pencil strokes keep their own flat colors whatever the lighting. To let lights
+affect them, set `use_grease_pencil_lights` to `True` on the object with Python.
 
 **Fog** adds the environment's exponential fog using the depth pass in the scene compositor.
 It's off by default and affects the entire frame. Depth can be inaccurate on transparent surfaces.

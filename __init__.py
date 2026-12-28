@@ -81,7 +81,7 @@ class TiltOptions:
     use_stroke_lights: BoolProperty(
         name="Import Lights",
         description="Import lights and ambient color for Grease Pencil and Curves. This affects the whole scene, "
-                    "including how strokes are shaded, and leaves existing lights in place",
+                    "but not the colors of Grease Pencil strokes, and leaves existing lights in place",
         default=False,
     )
     use_stroke_sky: BoolProperty(

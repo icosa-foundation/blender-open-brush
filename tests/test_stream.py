@@ -87,7 +87,11 @@ class StreamTest(unittest.TestCase):
                         root = self.drain()
                     self.assertEqual(self.scene.render.engine, expected)
                     if geometry == 'GREASE_PENCIL':
+                        self.assertFalse(root.use_grease_pencil_lights)
                         at = root.data.layers[0].frames[0].drawing.attributes
+                        # Dots are half see-through, but keep their full color
+                        self.assertTrue(all(v.color[3] == 1 for v in at['vertex_color'].data))
+                        self.assertTrue(all(v.value == .5 for v in at['opacity'].data))
                         for i, width in enumerate((1.2, .4)):
                             size = at['open_brush_size'].data[i].value
                             scale = at['open_brush_scale'].data[i].value
@@ -185,6 +189,12 @@ class StreamTest(unittest.TestCase):
     def test_standalone(self):
         with patch.object(addon, 'importer', return_value=None):
             self.assertIsInstance(addon.get_stroke_consumer(), addon.GreasePencilStrokeConsumer)
+            for cmd in commands():
+                addon.stroke_queue.put(cmd)
+            root = self.drain()
+            self.assertFalse(root.use_grease_pencil_lights)
+            color = root.data.layers[0].frames[0].drawing.attributes['vertex_color'].data[0].color
+            self.assertEqual(color[3], 1)
             self.settings.stroke_type = 'CURVE'
             self.assertIsInstance(addon.get_stroke_consumer(), addon.CurveStrokeConsumer)
 

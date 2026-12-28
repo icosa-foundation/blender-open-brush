@@ -5,7 +5,7 @@ import numpy as np
 from .stroke_consumer import BaseStrokeConsumer
 from .brush_sizes import point_radii, to_blender_position
 from .brush_mappings import get_brush_mapping
-from .grease_pencil_strokes import StrokeData, add_strokes, new_grease_pencil
+from .grease_pencil_strokes import StrokeData, add_strokes, new_grease_pencil, new_grease_pencil_object
 
 # Marks the object that receives streamed strokes, so it can be renamed
 STREAM_TARGET_KEY = "openbrush_stream_target"
@@ -48,7 +48,7 @@ class GreasePencilStrokeConsumer(BaseStrokeConsumer):
         if gp_obj is None:
             print("Creating new Grease Pencil object")
             gp_data = new_grease_pencil('OpenBrushGP')
-            gp_obj = bpy.data.objects.new('OpenBrushGP', gp_data)
+            gp_obj = new_grease_pencil_object('OpenBrushGP', gp_data)
             gp_obj[STREAM_TARGET_KEY] = True
             bpy.context.collection.objects.link(gp_obj)
         

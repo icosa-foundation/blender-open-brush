@@ -5,7 +5,7 @@ import struct
 import zipfile
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
 from .pipeline import GEOMETRIES, ENGINES, EEVEE
@@ -97,6 +97,12 @@ class TiltOptions:
                     "Can overbrighten strokes on black. Adjust on the imported root object",
         min=0, max=MAX_BOOST, default=0,
     )
+    transparent_bounces: IntProperty(
+        name="Transparent Bounces",
+        description="How many see-through surfaces Cycles looks through before showing black. This affects the whole "
+                    "scene. Raise it if parts of a sketch are missing, or lower it to render faster",
+        min=0, soft_max=256, max=1024, default=128,
+    )
     use_glow: BoolProperty(
         name="Glow",
         description="Make bright brushes glow, by adding a Glare node to this scene's compositing. "
@@ -128,6 +134,8 @@ class TiltOptions:
             layout.prop(self, "use_fog")
             if self._engine(context) == EEVEE:
                 layout.prop(self, "additive_boost", slider=True)
+            if self.render_engine == 'CYCLES':
+                layout.prop(self, "transparent_bounces")
             layout.prop(self, "use_glow")
         elif open_brush:
             layout.prop(self, "use_lights", text="Ambient and Directional Lights")
@@ -170,6 +178,8 @@ class TiltOptions:
             context.view_layer.objects.active = result.object
         if engine != context.scene.render.engine:
             context.scene.render.engine = engine
+        if self.import_as == 'MESH' and self.render_engine == 'CYCLES':
+            context.scene.cycles.transparent_max_bounces = self.transparent_bounces
         if self.import_as == 'MESH' and self.use_glow:
             add_glow(context.scene)
 

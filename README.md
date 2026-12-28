@@ -106,6 +106,11 @@ Additive Boost** from 0 to 4. Up to 1, it lifts low and middle values. Above 1 i
 emission by the slider value. Strong boosts can wash out strokes on black. These changes are
 independent of Glow and stay on the imported materials if you switch renderers.
 
+**Transparent Bounces** appears for meshes when you choose **Cycles**. It sets how many see-through surfaces
+Cycles looks through before showing black, for the whole scene. Blender's default of 8 hides parts of
+sketches with a lot of smoke or soft brushes, so the importer uses 128. Lower it to render faster.
+**Keep Current** doesn't change it. You can also adjust it later in **Render Properties > Light Paths**.
+
 **Import Lights** and **Import Sky** are on by default. Lights adds Sun lights, placed lights and a new
 World with the ambient color. Sky adds the background gradient to that World. Saved lighting and environment
 settings override the bundled preset defaults. The visible sky and ambient lighting are separate. Existing

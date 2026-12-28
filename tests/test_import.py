@@ -430,6 +430,34 @@ class MeshImportTest(ImportTestCase):
                     bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
                 self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)
 
+    def test_cycles_transparent_bounces(self):
+        scene = bpy.context.scene
+        if not hasattr(scene, "cycles"):
+            self.skipTest("Cycles is disabled")
+        self.addCleanup(setattr, scene.render, "engine", scene.render.engine)
+        self.addCleanup(setattr, scene.cycles, "transparent_max_bounces", scene.cycles.transparent_max_bounces)
+        write_tilt(self.path, [stroke(5, line((0, R, 0, R), count=10))])
+        for mode, engine, options, expected in (
+                ("MESH", "CYCLES", {}, 128), ("MESH", "CYCLES", {"transparent_bounces": 40}, 40),
+                ("MESH", "CURRENT", {}, 8), ("MESH", addon.EEVEE, {}, 8), ("GREASE_PENCIL", "CYCLES", {}, 8)):
+            with self.subTest(mode=mode, engine=engine, options=options):
+                scene.render.engine = "CYCLES"
+                scene.cycles.transparent_max_bounces = 8
+                bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine=engine,
+                                          use_lights=False, **options)
+                self.assertEqual(scene.cycles.transparent_max_bounces, expected)
+
+    def test_transparent_bounces_shown_for_cycles_meshes(self):
+        settings = bpy.context.window_manager.open_brush_tilt
+        for name in ("import_as", "render_engine"):
+            self.addCleanup(setattr, settings, name, getattr(settings, name))
+        for mode, engine, shown in (("MESH", "CYCLES", True), ("MESH", addon.EEVEE, False),
+                                    ("MESH", "CURRENT", False), ("CURVE", "CYCLES", False)):
+            settings.import_as, settings.render_engine = mode, engine
+            layout = mock.Mock()
+            settings.draw_options(layout, bpy.context)
+            self.assertEqual("transparent_bounces" in [c.args[1] for c in layout.prop.call_args_list], shown)
+
     def test_eevee_additive_boost_is_local_and_adjustable(self):
         from open_brush_importer.shared.open_brush_materials.build import get_material
         highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"

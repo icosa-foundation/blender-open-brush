@@ -227,36 +227,32 @@ def _describe(library, guid):
 def create_meshes(context, name, layers, library, timing=None, open_brush=False, *, target=None, live=False, additive_boost=None):
     """Creates an empty with a mesh for each brush on each layer, in a collection for each layer.
 
+    Yields progress from 0 to 1. Nothing is added to the file until every stroke is built,
+    so it's safe to stop early.
+
     Returns (the empty, number of strokes that made nothing visible, number drawn with a substitute brush).
     """
     empty_count = substitute_count = done = 0
     total = max(1, sum(len(layer.strokes) for layer in layers))
     built = []
-    if not live:
-        context.window_manager.progress_begin(0, 100)
-    try:
-        for layer in layers:
-            builders = {}
-            for stroke in layer.strokes:
-                brush, brush_name, substitute = _describe(library, stroke.brush_guid)
-                guid = brush.brush_guid if brush and not substitute else stroke.brush_guid
-                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), guid))
-                if brush is None:
-                    builder.add_quill(stroke)
+    for layer in layers:
+        builders = {}
+        for stroke in layer.strokes:
+            brush, brush_name, substitute = _describe(library, stroke.brush_guid)
+            guid = brush.brush_guid if brush and not substitute else stroke.brush_guid
+            builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), guid))
+            if brush is None:
+                builder.add_quill(stroke)
+            else:
+                mesh_data = library.build(stroke, brush)
+                if mesh_data is None:
+                    empty_count += 1
                 else:
-                    mesh_data = library.build(stroke, brush)
-                    if mesh_data is None:
-                        empty_count += 1
-                    else:
-                        builder.add_mesh_data(mesh_data, stroke)
-                        substitute_count += substitute
-                done += 1
-                if not live:
-                    context.window_manager.progress_update(100 * done // total)
-            built.append((layer, builders))
-    finally:
-        if not live:
-            context.window_manager.progress_end()
+                    builder.add_mesh_data(mesh_data, stroke)
+                    substitute_count += substitute
+            done += 1
+            yield done / total
+        built.append((layer, builders))
 
     root = target
     if root is None:

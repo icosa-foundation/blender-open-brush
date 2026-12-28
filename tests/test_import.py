@@ -708,6 +708,33 @@ class MeshImportTest(ImportTestCase):
         self.assertEqual(set(bpy.data.lights), before)
         self.assertEqual(bpy.context.scene.world, world)
 
+    def test_sky_and_lights_are_separate(self):
+        lights = {"Ambient": [255] * 4, "Shadow": {"Orientation": IDENTITY, "Color": [1] * 4}}
+        environment = {"GradientColors": [[255, 0, 0, 255], [0, 0, 255, 255]]}
+        write_tilt(self.path, [stroke(2, line())], lights=lights, Environment=environment)
+        for use_lights, use_sky in ((True, False), (False, True)):
+            before = set(bpy.data.lights)
+            bpy.ops.import_scene.tilt(filepath=self.path, import_as='MESH', use_lights=use_lights, use_sky=use_sky)
+            self.assertEqual(set(bpy.data.lights) != before, use_lights)
+            nodes = bpy.context.scene.world.node_tree.nodes
+            self.assertEqual(any(n.type == 'VALTORGB' for n in nodes), use_sky)
+
+    def test_other_addons_can_import_in_steps(self):
+        write_tilt(self.path, [stroke(2, line())] * 4)
+        settings = bpy.context.window_manager.open_brush_tilt
+        objects, world = set(bpy.data.objects), bpy.context.scene.world
+        steps = settings.import_steps(bpy.context, self.path)
+        self.assertEqual(next(steps), 0.25)
+        steps.close()
+        self.assertEqual(set(bpy.data.objects), objects)
+
+        steps, progress = settings.import_steps(bpy.context, self.path), []
+        with self.assertRaises(StopIteration) as done:
+            while True:
+                progress.append(next(steps))
+        self.assertEqual(progress, [0.25, 0.5, 0.75, 1])
+        self.assertEqual(done.exception.value, ('INFO', "Imported 4 strokes"))
+        self.assertEqual(bpy.context.scene.world, world)
     def test_glow_is_optional(self):
         def glares():
             tree = getattr(bpy.context.scene, 'compositing_node_group', None) or getattr(bpy.context.scene, 'node_tree', None)

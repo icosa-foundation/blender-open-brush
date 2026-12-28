@@ -8,6 +8,7 @@ from .grease_pencil import append_drawing, convert_stroke, create_grease_pencil
 from .shared.brush_mappings import assign_render_engine_brush
 from .shared.grease_pencil_strokes import new_grease_pencil
 from .sketch import Layer, SketchStroke
+from .steps import run_steps
 
 GEOMETRIES = (
     ('GREASE_PENCIL', "Grease Pencil", "Editable strokes with recorded brush data"),
@@ -82,12 +83,17 @@ def _curves(context, name, layers, target):
     return root
 
 
-def create_strokes(context, name, layers, geometry, *, timing=None, open_brush=False,
-                   additive_boost=None, live=False, target=None):
+def create_strokes(*args, **kwargs):
     """Return the root and counts of empty and substituted strokes."""
+    return run_steps(create_strokes_steps(*args, **kwargs))
+
+
+def create_strokes_steps(context, name, layers, geometry, *, timing=None, open_brush=False,
+                         additive_boost=None, live=False, target=None):
+    """Like create_strokes, but yields progress from 0 to 1."""
     if geometry == 'MESH':
-        return create_meshes(context, name, layers, mesh_library(), timing, open_brush,
-                             live=live, target=target, additive_boost=additive_boost)
+        return (yield from create_meshes(context, name, layers, mesh_library(), timing, open_brush,
+                                         live=live, target=target, additive_boost=additive_boost))
     if geometry == 'CURVE':
         return _curves(context, name, layers, target), 0, 0
     if geometry != 'GREASE_PENCIL':

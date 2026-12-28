@@ -106,10 +106,11 @@ Additive Boost** from 0 to 4. Up to 1, it lifts low and middle values. Above 1 i
 emission by the slider value. Strong boosts can wash out strokes on black. These changes are
 independent of Glow and stay on the imported materials if you switch renderers.
 
-**Import Lights** is on by default. It adds Sun lights, placed lights and a new World with the ambient
-color and sky gradient. Saved lighting and environment settings override the bundled preset defaults.
-The visible sky and ambient lighting are separate. Existing lights still contribute, so remove the
-startup light for a closer match. Turn this option off to keep the current lighting.
+**Import Lights** and **Import Sky** are on by default. Lights adds Sun lights, placed lights and a new
+World with the ambient color. Sky adds the background gradient to that World. Saved lighting and environment
+settings override the bundled preset defaults. The visible sky and ambient lighting are separate. Existing
+lights still contribute, so remove the startup light for a closer match. Turn both options off to keep the
+current lighting and World.
 
 **Fog** adds the environment's exponential fog using the depth pass in the scene compositor.
 It's off by default and affects the entire frame. Depth can be inaccurate on transparent surfaces.

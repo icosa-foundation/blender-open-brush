@@ -581,6 +581,33 @@ class MeshImportTest(ImportTestCase):
         self.assertFalse(meshes[INK].active_material.use_backface_culling)
         self.assertEqual(self.engine.strokes.resolve_descriptor(INK).shader_name, "Brush/StandardDoubleSided")
 
+    def test_material_made_before_enabling_the_render_engine(self):
+        highlighter = "cf019139-d41c-4eb0-a1d0-5cf54b0a42f3"
+        self.engine.unregister()
+        try:
+            self.load([stroke(0, line())], BrushIndex=[highlighter])
+        finally:
+            self.engine.register()
+        ob = self.load([stroke(0, line())], BrushIndex=[highlighter])
+        name = ob.data.materials[0].openbrush.brush
+        self.assertNotEqual(name, 'SCENE')
+        # Renderers read the evaluated copy, which Blender only refreshes when told to
+        evaluated = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        self.assertEqual(evaluated.data.materials[0].openbrush.brush, name)
+
+    def test_note_when_brushes_are_drawn_flat(self):
+        for geometry in ("GREASE_PENCIL", "CURVE", "MESH"):
+            for engine in (addon.EEVEE, "CYCLES", "OPENBRUSH"):
+                with self.subTest(geometry=geometry, engine=engine), \
+                        mock.patch.object(addon, "engine_error", return_value=None):
+                    layout = mock.MagicMock()
+                    options = mock.MagicMock(import_as=geometry, render_engine=engine)
+                    options._engine.return_value = engine
+                    addon.TiltOptions.draw_options(options, layout, bpy.context)
+                    text = str(layout.mock_calls)
+                    self.assertEqual("Use Mesh for real brushes" in text,
+                                     geometry != "MESH" and engine != "OPENBRUSH")
+
     def test_mesh_and_gp_replay_dots(self):
         dots = "6a1cf9f9-032c-45ec-9b1d-a6680bee30f7"
         points = [((i * 0.5, 0, 0), IDENTITY, 0.3 + i * 0.01) for i in range(40)]

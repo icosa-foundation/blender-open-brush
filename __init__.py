@@ -141,6 +141,10 @@ class TiltOptions:
         error = engine_error(self.import_as, self._engine(context))
         if error:
             layout.label(text=error, icon='ERROR')
+        if self.import_as != 'MESH' and not open_brush:
+            note = layout.column(align=True)
+            note.label(text="Flat strokes only.", icon='INFO')
+            note.label(text="Use Mesh for real brushes.", icon='BLANK1')
         if self.import_as == 'MESH':
             layout.prop(self, "use_lights")
             layout.prop(self, "use_sky")

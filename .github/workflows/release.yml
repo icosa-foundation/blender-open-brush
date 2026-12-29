@@ -1,0 +1,141 @@
+# Releases all three add-ons whenever one of them changes. See docs/development.md
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "7,22,37,52 * * * *"  # Picks up changes to the other two add-ons
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release at a time. If several pushes are waiting, only the newest runs
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  LIST_URL: https://icosa-foundation.github.io/blender-open-brush/index.json
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      engine: ${{ steps.commits.outputs.engine }}
+      gallery: ${{ steps.commits.outputs.gallery }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: blender-open-brush, fetch-depth: 0}
+      - uses: actions/checkout@v7
+        with: {repository: andybak/open_brush_blender, ref: stroke-normals, path: open_brush_blender, fetch-depth: 0}
+      - uses: actions/checkout@v7
+        with: {repository: icosa-foundation/icosa-blender-plugin, ref: main, path: icosa-blender-plugin, fetch-depth: 0}
+      - id: commits
+        run: |
+          echo "engine=$(git -C open_brush_blender rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "gallery=$(git -C icosa-blender-plugin rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: versions
+        run: |
+          python3 blender-open-brush/tools/build_repository.py --check "$LIST_URL?run=$GITHUB_RUN_ID" > result.txt
+          cat result.txt | tee -a "$GITHUB_OUTPUT"
+      # Remembers what's been tried, so a failure isn't repeated every 15 minutes
+      - id: tried
+        uses: actions/cache@v6
+        with:
+          path: result.txt
+          key: tried-${{ steps.versions.outputs.versions }}
+      - id: decide
+        env:
+          CHANGED: ${{ steps.versions.outputs.changed }}
+          TRIED: ${{ steps.tried.outputs.cache-hit }}
+        run: |
+          release=$CHANGED
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$TRIED" = true ]; then release=false; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then release=false; fi
+          echo "release=$release" | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    needs: check
+    if: needs.check.outputs.release == 'true' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        blender: ["4.5.18", "5.2.6"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: blender-open-brush}
+      - uses: actions/checkout@v7
+        with: {repository: andybak/open_brush_blender, ref: "${{ needs.check.outputs.engine }}", path: open_brush_blender}
+      - &blender-cache
+        uses: actions/cache@v6
+        with:
+          path: blender.tar.xz
+          key: blender-${{ matrix.blender || '5.2.6' }}
+      - &blender-install
+        name: Install Blender
+        env:
+          VERSION: ${{ matrix.blender || '5.2.6' }}
+        run: |
+          site="https://download.blender.org/release/Blender${VERSION%.*}"
+          file="blender-$VERSION-linux-x64.tar.xz"
+          [ -f blender.tar.xz ] || curl -fsSL --retry 3 -o blender.tar.xz "$site/$file"
+          sum=$(curl -fsSL --retry 3 "$site/blender-$VERSION.sha256" | awk -v f="$file" '$2 == f {print $1}')
+          echo "$sum  blender.tar.xz" | sha256sum -c
+          mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
+          sudo apt-get update -q
+          sudo apt-get install -yq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1
+      - name: Test
+        working-directory: blender-open-brush
+        run: |
+          for name in import gltf stream materials_build; do
+            ../blender/blender -b --factory-startup --python-exit-code 1 -P "tests/test_$name.py"
+          done
+          python3 tests/test_materials_compile.py
+
+  release:
+    needs: [check, test]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: blender-open-brush, fetch-depth: 0}
+      - uses: actions/checkout@v7
+        with: {repository: andybak/open_brush_blender, ref: "${{ needs.check.outputs.engine }}", path: open_brush_blender, fetch-depth: 0}
+      - uses: actions/checkout@v7
+        with: {repository: icosa-foundation/icosa-blender-plugin, ref: "${{ needs.check.outputs.gallery }}", path: icosa-blender-plugin, fetch-depth: 0}
+      - *blender-cache
+      - *blender-install
+      - name: Build
+        env:
+          TAG: build-${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          python3 blender-open-brush/tools/build_repository.py --blender "$PWD/blender/blender" \
+            --output-dir dist --wheel-dir wheels \
+            --download-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
+          mkdir site && cp dist/index.json site/
+      - name: Make the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "[How to install](https://github.com/$GITHUB_REPOSITORY#install)"
+            echo
+            jq -r '.data | unique_by(.id)[] | "- \(.name) \(.version)"' dist/index.json
+          } > notes.md
+          version=$(jq -r '.data[] | select(.id == "open_brush_importer").version' dist/index.json)
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Open Brush for Blender $version ($TAG)" --notes-file notes.md --latest
+      # Last, so the list never points to files that aren't there yet
+      - uses: actions/upload-pages-artifact@v5
+        with: {path: site}
+      - uses: actions/deploy-pages@v5

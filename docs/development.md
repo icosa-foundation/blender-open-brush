@@ -23,24 +23,37 @@ blender -b --factory-startup --python-exit-code 1 -P tests/test_materials_build.
 python tests/test_materials_compile.py
 ```
 
-## Build and publish
+## Releases
 
-`tools/build_repository.py` builds all three add-ons and `index.json`, the list Blender installs them from.
-It needs copies of [open_brush_blender](https://github.com/andybak/open_brush_blender/tree/stroke-normals) and
-[icosa-blender-plugin](https://github.com/icosa-foundation/icosa-blender-plugin) next to this repo, and packages the
-last commit of each.
+Everything pushed or merged to `main` goes to users. [The release workflow](../.github/workflows/release.yml) runs the
+tests in Blender 4.5 and 5.2, builds all three add-ons, makes a GitHub release and updates the list Blender installs them
+from. If a test fails, nothing is released.
 
-1. Raise `version` in the `blender_manifest.toml` of each add-on that changed. Blender only offers an update when
-   the version goes up.
-2. Commit, then build with the address the release will have. This example is for a release tagged `v0.6.0`:
+Changes to the other two add-ons are picked up by a check that runs about every 15 minutes:
 
-   ```
-   python tools/build_repository.py --blender /path/to/blender --output-dir dist --download-url https://github.com/icosa-foundation/blender-open-brush/releases/download/v0.6.0
-   ```
+| Add-on | Branch that's released |
+|---|---|
+| Open Brush | `main` of this repo |
+| [Open Brush Render Engine](https://github.com/andybak/open_brush_blender/tree/stroke-normals) | `stroke-normals` |
+| [Icosa Gallery Add-on](https://github.com/icosa-foundation/icosa-blender-plugin) | `main` |
 
-3. Make the GitHub release and upload every zip.
-4. Copy `dist/index.json` to `docs/index.json`, commit and push. GitHub Pages serves it from there. Do this last, so
-   that the list never points to files that aren't there yet.
+- To release those straight away, or to retry, open **Actions > Release** on GitHub and click **Run workflow**.
+- Pull requests to this repo run the tests without releasing anything.
+- The last part of the version goes up by itself. To go from 0.6.x to 0.7.0, change `version` in
+  `blender_manifest.toml`. Never lower it.
+- Changes to only documentation, tests or examples aren't released.
+- To undo a bad release, revert the commit and push. Users get the old code as a new version.
+- GitHub turns off the 15-minute check if this repo has no activity for 60 days. The **Actions** tab has a button to
+  turn it back on.
 
-To try a build first, leave out `--download-url`, run `python -m http.server` in `dist` and add
-`http://localhost:8000/index.json` to Blender as a remote repository.
+## Build it yourself
+
+`tools/build_repository.py` builds the last commit of all three add-ons, and `index.json`, the list Blender installs them
+from. It needs full copies of the other two repos next to this one.
+
+```
+python tools/build_repository.py --blender /path/to/blender --output-dir dist
+```
+
+To install from that, run `python -m http.server` in `dist` and add `http://localhost:8000/index.json` to Blender as a
+remote repository.

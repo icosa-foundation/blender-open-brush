@@ -85,7 +85,7 @@ class OpenBrushAddonPreferences(AddonPreferences):
         description="How this plugin receives strokes from Open Brush",
         items=[
             ('HTTP_LISTENER', "HTTP Listener", "Open Brush pushes strokes to a local HTTP server"),
-            ('POLL', "Poll", "Blender periodically polls Open Brush for new strokes"),
+            ('POLL', "Poll", "Blender periodically polls Open Brush for new strokes. Needs an Open Brush build that supports this"),
         ],
         default='HTTP_LISTENER',
     )
@@ -401,7 +401,12 @@ class HTTP_LISTENER_OT_register(bpy.types.Operator):
                 command, fmt = f"listenfor.strokes={prefs.client_id},true", 'TEXT'
 
             with urllib.request.urlopen(base_url + '?' + command, timeout=5) as response:
-                self.report({'INFO'}, f"Registered with Open Brush ({fmt})")
+                if fmt == 'TEXT' and prefs.stroke_format == 'AUTO':
+                    # Only builds that know the newer formats can send to http:// addresses
+                    self.report({'WARNING'}, "Registered, but this version of Open Brush may be too old to send "
+                                             "strokes. See the Open Brush add-on's guide")
+                else:
+                    self.report({'INFO'}, f"Registered with Open Brush ({fmt})")
             return {'FINISHED'}
         except urllib.error.URLError as e:
             if hasattr(e, 'reason'):

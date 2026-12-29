@@ -443,7 +443,7 @@ class MeshImportTest(ImportTestCase):
         before = len(bpy.data.objects), bpy.context.scene.render.engine
         with mock.patch.object(addon, "_has_wgpu", return_value=False):
             for mode in ("GREASE_PENCIL", "MESH", "CURVE"):
-                with self.assertRaisesRegex(RuntimeError, "wgpu"):
+                with self.assertRaisesRegex(RuntimeError, "GPU support"):
                     bpy.ops.import_scene.tilt(filepath=self.path, import_as=mode, render_engine="OPENBRUSH")
                 self.assertEqual((len(bpy.data.objects), bpy.context.scene.render.engine), before)
 

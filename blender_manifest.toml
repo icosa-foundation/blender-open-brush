@@ -6,7 +6,7 @@ name = "Open Brush"
 tagline = "Import Open Brush sketches, or paint live into Blender"
 maintainer = "Icosa Foundation"
 type = "add-on"
-website = "https://docs.openbrush.app/"
+website = "https://github.com/icosa-foundation/blender-open-brush"
 tags = ["Import-Export", "Grease Pencil"]
 blender_version_min = "4.5.0"
 
@@ -19,4 +19,4 @@ network = "Receive strokes from Open Brush as you paint"
 files = "Read sketches and remember import settings"
 
 [build]
-paths_exclude_pattern = ["__pycache__/", "/.git/", "/.gitignore", "/*.zip", "/tests/", "/tools/", "/examples/"]
+paths_exclude_pattern = ["__pycache__/", "/.git/", "/.gitignore", "/*.zip", "/tests/", "/tools/", "/examples/", "/docs/", "/glb-parity.md"]

@@ -16,7 +16,8 @@ Stream your Open Brush drawings directly into Blender in real-time! Choose Greas
 ## Requirements
 
 - The [Open Brush add-on](../README.md) installed in Blender 4.5 or later
-- **Open Brush** running locally or on a reachable device, or your own sender
+- **Open Brush** running locally or on a reachable device, or your own sender. Releases up to 2.35.0 can't send
+  strokes to Blender. You need a build that includes [PR 1262](https://github.com/icosa-foundation/open-brush/pull/1262)
 - Windows, macOS, or Linux
 
 ## Quick Start
@@ -51,8 +52,7 @@ when the next batch arrives. Existing geometry stays in its original form.
 | Curves | Editable 3D poly splines with bevels | Brush shaders on the paths |
 
 Mesh and the Open Brush renderer need the
-[Open Brush Render Engine](https://github.com/andybak/open_brush_blender/tree/stroke-normals)
-add-on. Only rendering with Open Brush requires its wgpu installation.
+Open Brush Render Engine add-on. See [how to install it](../README.md#install).
 
 For **Mesh + EEVEE**, use Rendered shading to see camera-facing particles. Set **Additive Boost**
 before starting a stream. Later, adjust it on the stream root. Live painting uses your existing

@@ -153,6 +153,21 @@ class BuildTest(unittest.TestCase):
         self.assertGreater(after[2], 0.03)
         self.assertGreater(after[2], 2 * after[0])
 
+    def test_dark(self):
+        """Multiplies what's behind by its color, faded to a third, once for each side of the stroke."""
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, 'world', scene.world)
+        scene.world = bpy.data.worlds.new("White")
+        scene.world.use_nodes = True
+        scene.world.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+        expected = [(1 + (x - 1) * 0.33) ** 2 for x in (1, 0.5, 0)]
+        ob = square((1, srgb_to_linear(0.5), 0, 1))
+        self.assertTrue(build.apply_brush(ob, "Dark"))
+        for engine in ('CYCLES', 'BLENDER_EEVEE' if bpy.app.version >= (5, 0, 0) else 'BLENDER_EEVEE_NEXT'):
+            with self.subTest(engine):
+                for actual, value in zip(self.render(engine=engine)[4][4][:3], expected):
+                    self.assertAlmostEqual(actual, value, delta=0.02)
+
     def test_color(self):
         """An unlit brush shows exactly the color that was painted."""
         painted = (0.2, 0.5, 0.8)

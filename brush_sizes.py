@@ -24,7 +24,9 @@ BRUSH_SIZES = {
     "1caa6d7d-f015-3f54-3a4b-8b5354d39f81": (0.1, 1.5, True),  # Comet
     "7ae1f880-a517-44a0-99f9-1cab654498c6": (0.005, 1, True),  # ConcaveHull
     "6a1cf9f9-032c-45ec-311e-a6680bee32e9": (0.2, 0.2, False),  # DanceFloor
+    "61820308-bae0-48d4-8288-a7d4e6734d2f": (0.05, 1, True),  # Dark
     "c8313697-2563-47fc-832e-290f4c04b901": (0.005, 1, True),  # DiamondHull
+    "4f070b71-da25-48c4-9322-e9216d921562": (0.005, 1, True),  # DiamondMembrane
     "30cb9af6-be41-4872-8f3e-cbff63fe3db8": (0.1, 1, True),  # Digital
     "4391aaaa-df73-4396-9e33-31e4e4930b27": (0.02, 0.5, True),  # Disco
     "d1d991f2-e7a0-4cf1-b328-f57e915e6260": (0.05, 2, False),  # DotMarker
@@ -70,11 +72,13 @@ BRUSH_SIZES = {
     "c86c058d-1bda-2e94-08db-f3d6a96ac4a1": (0.01, 1, True),  # Marbled Rainbow
     "429ed64a-4e97-4466-84d3-145a861ef684": (0.05, 3, True),  # Marker
     "79348357-432d-4746-8e29-0e25c112e3aa": (0.005, 1, True),  # MatteHull
+    "528fc9e8-5b95-48f3-b3f0-67ac5236f010": (0.005, 1, True),  # MatteMembrane
     "f28c395c-a57d-464b-8f0b-558c59478fa3": (0.01, 1.25, True),  # Muscle
     "8e58ceea-7830-49b4-aba9-6215104ab52a": (0.08, 1, True),  # MylarTube
     "b2ffef01-eaaa-4ab5-aa64-95a2c4f5dbc6": (0.025, 0.15, True),  # NeonPulse
     "f72ec0e7-a844-4e38-82e3-140c44772699": (0.05, 1.5, True),  # OilPaint
     "c515dad7-4393-4681-81ad-162ef052241b": (0.05, 1.5, True),  # OilPaint
+    "6d76574c-9f97-4705-b127-f5cc19c80fe3": (0.005, 1, True),  # OutlinedMembrane
     "f1114e2e-eb8d-4fde-915a-6e653b54e9f5": (0.05, 1.5, True),  # Paper
     "759f1ebd-20cd-4720-8d41-234e0da63716": (0.05, 1.5, True),  # Paper
     "cc131ff8-0d17-4677-93e0-d7cd19fea9ac": (0.005, 1, True),  # PassthroughHull
@@ -85,6 +89,7 @@ BRUSH_SIZES = {
     "ad1ad437-76e2-450d-a23a-e17f8310b960": (0.1, 1, True),  # Rainbow
     "a8147ce1-005e-abe4-88e8-09a1eaadcc89": (0.15, 0.15, True),  # Rising Bubbles
     "faaa4d44-fcfb-4177-96be-753ac0421ba3": (0.005, 1, True),  # ShinyHull
+    "63b09da0-a6a6-4f86-a48a-28cc53fd64de": (0.005, 1, True),  # ShinyMembrane
     "f0a2298a-be80-432c-9fee-a86dcc06f4f9": (0.05, 3, False),  # SingleSided
     "8d1510b2-1fc5-4c90-8db7-4c07eecfd849": (0.25, 0.65, False),  # Slice
     "70d79cca-b159-4f35-990c-f02193947fe8": (1, 2, True),  # Smoke

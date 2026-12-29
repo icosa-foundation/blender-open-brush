@@ -50,7 +50,8 @@ def stroke(brush, points, color=(1, 0, 0, 1), size=1.0, scale=None, layer=None, 
     if colors is not None:
         mode, values = colors
         present = sum(1 << i for i, c in enumerate(values) if c)
-        blob = struct.pack("<IiB", mode, len(values), present) + b"".join(bytes(c) for c in values if c)
+        blob = struct.pack("<Ii", mode, len(values)) + present.to_bytes((len(values) + 7) // 8, "little") + b"".join(
+            bytes(c) for c in values if c)
         mask |= 0x10000
         ext += struct.pack("<I", len(blob)) + blob
     data = struct.pack("<i4ffII", brush, *color, size, mask, 3) + ext + struct.pack("<i", len(points))
@@ -735,6 +736,37 @@ class MeshImportTest(ImportTestCase):
         self.assertFalse(meshes["MatteHull"].active_material.use_backface_culling)
         self.assertEqual(get_material(guid), shared)
         self.assertEqual(shared.use_backface_culling, original)
+
+    def test_membranes(self):
+        """They fill the stroke, and blend the points' colors across it."""
+        guids = {"MatteMembrane": "528fc9e8-5b95-48f3-b3f0-67ac5236f010",
+                 "ShinyMembrane": "63b09da0-a6a6-4f86-a48a-28cc53fd64de",
+                 "DiamondMembrane": "4f070b71-da25-48c4-9322-e9216d921562",
+                 "OutlinedMembrane": "6d76574c-9f97-4705-b127-f5cc19c80fe3"}
+        angles = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+        loop = [((5 * math.cos(a), 5 * math.sin(a), 0), IDENTITY, 1) for a in angles]
+        colors = [(255, 0, 0, 255) if a < np.pi else (0, 0, 255, 255) for a in angles]
+        _, meshes = self.load_meshes([stroke(i, loop, colors=(1, colors)) for i in range(len(guids))],
+                                     BrushIndex=list(guids.values()))
+        self.assertEqual(set(meshes), set(guids))
+        for name, ob in meshes.items():
+            with self.subTest(name):
+                self.assertTrue(ob.active_material.name.startswith(f"OpenBrush_{name}"))
+                self.assertFalse(ob.active_material.use_backface_culling)
+                positions = np.array([v.co for v in ob.data.vertices])
+                self.assertLess(np.linalg.norm(positions, axis=1).min(), 0.01)
+                self.assertEqual(len(ob.data.polygons), 1628 + (384 * 8 if name == "OutlinedMembrane" else 0))
+                middle = ob.data.color_attributes["Col"].data[int(np.linalg.norm(positions, axis=1).argmin())].color
+                self.assertGreater(min(middle[0], middle[2]), 0.1)
+
+    def test_dark_fades_at_the_ends(self):
+        points = [((i * 0.5, 0, 0), IDENTITY, 1) for i in range(12)]
+        _, meshes = self.load_meshes([stroke(0, points)], BrushIndex=["61820308-bae0-48d4-8288-a7d4e6734d2f"])
+        mesh = meshes["Dark"].data
+        x = np.array([v.co.x for v in mesh.vertices])
+        alpha = np.array([c.color[3] for c in mesh.color_attributes["Col"].data])
+        self.assertEqual((alpha[x == x.min()].max(), alpha[x == x.max()].max()), (0, 0))
+        self.assertEqual(alpha[(x > 0.15) & (x < 0.35)].min(), 1)
 
     def test_quill_ribbon(self):
         _, meshes = self.load_meshes([stroke(2, line((0, R, 0, R)), size=2, color=(0, 1, 0, 0.5))])

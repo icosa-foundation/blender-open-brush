@@ -7,7 +7,7 @@ around. This turns those shaders into ordinary Blender nodes. What happens to ea
 what happens to each point becomes a Geometry Nodes modifier. Both can be edited like any others.
 
 The shaders come from [three-icosa](https://github.com/icosa-foundation/three-icosa), which has them as GLSL.
-There are 105 brushes.
+A few brushes that it doesn't have are in `extra/`. There are 110 brushes.
 
 This is part of the [Open Brush add-on](../README.md), which uses it for `.tilt` files, glTF files and live painting.
 It doesn't depend on the rest of the add-on.
@@ -71,6 +71,7 @@ These differ from Open Brush:
 | `nodes.py`, `build.py` | Make the nodes in Blender |
 | `glow.py` | Sets up the compositor |
 | `data/` | Shaders, textures and settings copied from three-icosa |
+| `extra/` | Brushes that three-icosa doesn't have |
 
 To update `data/`, with a copy of three-icosa next to this repo:
 

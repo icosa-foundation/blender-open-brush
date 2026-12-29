@@ -12,9 +12,11 @@ from .expr import ONE, ZERO, const, inputs, make, split_lit, symbol
 from .glsl import DISCARDED, Shader, Value, matrix, scalar, vector
 
 DATA = Path(__file__).parent / "data"
+EXTRA = Path(__file__).parent / "extra"  # Brushes that three-icosa doesn't have
 
 # Color channels are display values (sRGB), which is what Open Brush works in.
 # `alpha` is how much of what's behind is hidden. `opacity` only scales the light a brush adds.
+# If `blend` is 'multiply', `emission` is what to multiply what's behind by.
 Surface = namedtuple('Surface', 'base specular gloss normal emission opacity alpha blend groups')
 Motion = namedtuple('Motion', 'position groups corner', defaults=[None])
 
@@ -78,7 +80,11 @@ SHELLS = {'TubeToonInverted': 0.005}
 
 @functools.cache
 def load_brushes() -> dict:
-    return json.loads((DATA / "brushes.json").read_text('utf8'))
+    brushes = json.loads((DATA / "brushes.json").read_text('utf8'))
+    for name, brush in json.loads((EXTRA / "brushes.json").read_text('utf8')).items():
+        # Some only have a new shape, and use another brush's material
+        brushes[name] = {**brushes.get(brush.pop('like', None), {}), **brush}
+    return brushes
 
 
 @functools.cache
@@ -95,7 +101,8 @@ def find_brush(name_or_guid):
 
 
 def _read(name):
-    return (DATA / 'shaders' / name).read_text('utf8')
+    path = EXTRA / name
+    return (path if path.exists() else DATA / 'shaders' / name).read_text('utf8')
 
 
 def _symbols(name, count):

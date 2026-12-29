@@ -1,0 +1,44 @@
+{
+ "Dark": {
+  "guids": [
+   "61820308-bae0-48d4-8288-a7d4e6734d2f"
+  ],
+  "vertex": "Dark-vertex.glsl",
+  "fragment": "Dark-fragment.glsl",
+  "blend": "multiply",
+  "double_sided": true,
+  "uniforms": {
+   "u_AlphaMultiply": 0.33,
+   "u_EdgeFadeoff": 0.157
+  },
+  "textures": {}
+ },
+ "MatteMembrane": {
+  "like": "MatteHull",
+  "guids": [
+   "528fc9e8-5b95-48f3-b3f0-67ac5236f010"
+  ],
+  "double_sided": true
+ },
+ "ShinyMembrane": {
+  "like": "ShinyHull",
+  "guids": [
+   "63b09da0-a6a6-4f86-a48a-28cc53fd64de"
+  ],
+  "double_sided": true
+ },
+ "DiamondMembrane": {
+  "like": "DiamondHull",
+  "guids": [
+   "4f070b71-da25-48c4-9322-e9216d921562"
+  ],
+  "double_sided": true
+ },
+ "OutlinedMembrane": {
+  "like": "MatteHull",
+  "guids": [
+   "6d76574c-9f97-4705-b127-f5cc19c80fe3"
+  ],
+  "double_sided": true
+ }
+}

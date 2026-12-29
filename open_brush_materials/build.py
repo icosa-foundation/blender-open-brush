@@ -151,6 +151,25 @@ def _glowing(channels, opacity):
     return result
 
 
+def _multiply_shader(w, surface):
+    """Lets through what's behind, tinted. The order of strokes doesn't matter, as in Open Brush."""
+    # Open Brush draws both sides of a stroke in the same place, so it multiplies twice. We only keep one.
+    tint = [make('mul', x, x) for x in _linear(surface.emission)]
+    # In Open Brush these strokes don't dim the light that reaches other things
+    path = w.new('ShaderNodeLightPath', 27)
+    is_light = w.new('ShaderNodeMath', 28, operation='MAXIMUM')
+    w.tree.links.new(path.outputs['Is Shadow Ray'], is_light.inputs[0])
+    w.tree.links.new(path.outputs['Is Diffuse Ray'], is_light.inputs[1])
+    clear = w.new('ShaderNodeMix', 29, data_type='RGBA')
+    factor, a, b = (next(s for s in clear.inputs if s.identifier == name) for name in ('Factor_Float', 'A_Color', 'B_Color'))
+    w.tree.links.new(is_light.outputs[0], factor)
+    w.connect(w.combine(*tint, 'ShaderNodeCombineColor'), a)
+    b.default_value = (1, 1, 1, 1)
+    node = w.new('ShaderNodeBsdfTransparent', 30)
+    w.tree.links.new(next(s for s in clear.outputs if s.identifier == 'Result_Color'), node.inputs['Color'])
+    return node
+
+
 def _surface_shader(w, surface):
     """A Principled BSDF, or just emission for brushes that ignore lights."""
     emission = _glowing(surface.emission, surface.opacity)
@@ -204,7 +223,8 @@ def get_material(name_or_guid):
     tree.nodes.clear()
     textures = {key: (_load_image(t['file']), t['wrap'], t['filter'] == 'point') for key, t in brush['textures'].items()}
     w = NodeWriter(tree, _MATERIAL_SOURCES, surface.groups, textures)
-    shader = _surface_shader(w, surface).outputs[0]
+    multiply = surface.blend == 'multiply'
+    shader = (_multiply_shader if multiply else _surface_shader)(w, surface).outputs[0]
     additive = surface.blend.startswith('add')
     if additive:
         node = w.new('ShaderNodeAddShader', 32)
@@ -226,7 +246,7 @@ def get_material(name_or_guid):
         material[_CORNER] = True
         material.displacement_method = 'BOTH'
         _billboard(w, output)
-    material.surface_render_method = 'BLENDED' if additive else 'DITHERED'
+    material.surface_render_method = 'BLENDED' if additive or multiply else 'DITHERED'
     material.use_backface_culling = not brush['double_sided'] and name not in SHELLS
     material.diffuse_color = (0.8, 0.8, 0.8, 1)
     return material

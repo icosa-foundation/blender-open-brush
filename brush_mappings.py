@@ -440,6 +440,20 @@ BRUSH_MAPPINGS = {
     "d3f3b18a-da03-f694-b838-28ba8e749a98": BrushMapping(
         name="3D Printing Brush", corner_type='SHARP', cap_mode='FLAT', radius_scale=1.0, use_pressure=True, is_lit=True, is_experimental=True),
     
+    # Dark
+    "61820308-bae0-48d4-8288-a7d4e6734d2f": BrushMapping(
+        name="Dark", corner_type='SHARP', cap_mode='FLAT', radius_scale=1.0, use_pressure=True, is_experimental=True),
+    
+    # Membranes
+    "528fc9e8-5b95-48f3-b3f0-67ac5236f010": BrushMapping(
+        name="MatteMembrane", corner_type='ROUND', cap_mode='ROUND', radius_scale=1.0, use_pressure=True, is_lit=True, is_experimental=True),
+    "63b09da0-a6a6-4f86-a48a-28cc53fd64de": BrushMapping(
+        name="ShinyMembrane", corner_type='ROUND', cap_mode='ROUND', radius_scale=1.0, use_pressure=True, is_lit=True, is_experimental=True),
+    "4f070b71-da25-48c4-9322-e9216d921562": BrushMapping(
+        name="DiamondMembrane", corner_type='ROUND', cap_mode='ROUND', radius_scale=1.0, use_pressure=True, is_lit=True, is_experimental=True),
+    "6d76574c-9f97-4705-b127-f5cc19c80fe3": BrushMapping(
+        name="OutlinedMembrane", corner_type='ROUND', cap_mode='ROUND', radius_scale=1.0, use_pressure=True, is_lit=True, is_experimental=True),
+    
     # Leaves (standard)
     "ea19de07-d0c0-4484-9198-18489a3c1487": BrushMapping(
         name="Leaves", corner_type='ROUND', cap_mode='ROUND', radius_scale=1.0, use_pressure=True, is_lit=True),

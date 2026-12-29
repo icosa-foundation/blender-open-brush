@@ -62,6 +62,7 @@ jobs:
     if: needs.check.outputs.release == 'true' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         blender: ["4.5.18", "5.2.6"]
     steps:
@@ -79,11 +80,16 @@ jobs:
         env:
           VERSION: ${{ matrix.blender || '5.2.6' }}
         run: |
-          site="https://download.blender.org/release/Blender${VERSION%.*}"
           file="blender-$VERSION-linux-x64.tar.xz"
-          [ -f blender.tar.xz ] || curl -fsSL --retry 3 -o blender.tar.xz "$site/$file"
-          sum=$(curl -fsSL --retry 3 "$site/blender-$VERSION.sha256" | awk -v f="$file" '$2 == f {print $1}')
-          echo "$sum  blender.tar.xz" | sha256sum -c
+          sum=$(awk -v f="$file" '$2 == f {print $1}' blender-open-brush/.github/blender.sha256)
+          check() { echo "$sum  blender.tar.xz" | sha256sum -c; }
+          # Blender's own site sometimes refuses GitHub's servers, so fall back to its mirrors
+          for site in https://download.blender.org/release https://mirrors.ocf.berkeley.edu/blender/release \
+                      https://mirror.clarkson.edu/blender/release https://ftp.nluug.nl/pub/graphics/blender/release; do
+            if [ -f blender.tar.xz ] && check; then break; fi
+            curl -fsSL --retry 2 --connect-timeout 15 -o blender.tar.xz "$site/Blender${VERSION%.*}/$file" || true
+          done
+          check
           mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
           sudo apt-get update -q
           sudo apt-get install -yq libegl1 libgl1 libsm6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxxf86vm1

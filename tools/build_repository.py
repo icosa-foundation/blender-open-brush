@@ -89,7 +89,7 @@ def main() -> None:
     if args.check:
         named = dict(versions.values())
         print(f"changed={str(needs_release(named, args.check)).lower()}")
-        print("versions=" + ", ".join(f"{addon} {version}" for addon, version in named.items()))
+        print("versions=" + " / ".join(f"{addon} {version}" for addon, version in named.items()))
         return
 
     output_dir = args.output_dir.resolve()

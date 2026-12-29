@@ -4,18 +4,21 @@ The shapes come from the Open Brush Render Engine add-on
 (https://github.com/andybak/open_brush_blender), which has to be enabled.
 """
 
+import contextlib
+import gc
 import importlib
 
 import bpy
 import numpy as np
 
-from . import quill_brushes
+from . import parallel_strokes, quill_brushes
 from .playback import set_frames
 from .brush_sizes import UNITS_TO_METERS
 from .open_brush_materials.build import apply_brush
 
 RENDER_ENGINE = 'OPENBRUSH'
 COLOR_ATTR = "Col"
+WAITING = object()
 FALLBACK_BRUSH = "2d35bcf0-e4d8-452c-97b1-3311be063130"  # Flat
 
 # Open Brush is Y up and left-handed, so swap Y and Z
@@ -38,6 +41,7 @@ class BrushLibrary:
         def load(name):
             return importlib.import_module(f"{package}.openbrush.{name}")
 
+        self._package = package
         self._replay = load("replay").replay_stroke
         self._catalog = load("catalog").BrushCatalog
         self._drawable = load("brushes").STROKE_BRUSH_CLASSES
@@ -54,19 +58,60 @@ class BrushLibrary:
             brush = newer
         return brush if brush is not None and brush.prefab_class in self._drawable else None
 
+    @staticmethod
+    def _job(stroke, brush):
+        return brush.brush_guid, (
+            stroke.positions.tolist(), stroke.orientations.tolist(),
+            stroke.pressures.tolist(), stroke.timestamps.tolist(),
+        ), dict(
+            size=stroke.size, scale=stroke.scale, color=stroke.color, seed=stroke.seed,
+            point_colors=stroke.colors if stroke.has_point_colors else None,
+        )
+
     def build(self, stroke, brush):
         """Returns the add-on's MeshData in layer space, or None if there's nothing to see."""
+        _, args, options = self._job(stroke, brush)
+        # Building a stroke makes so many small objects that Python would stop to look for unused ones
+        # over and over. Waiting until each stroke is finished is faster, and still frees its memory.
+        collecting = gc.isenabled()
+        gc.disable()
         try:
-            return self._replay(
-                brush, stroke.positions.tolist(), stroke.orientations.tolist(),
-                stroke.pressures.tolist(), stroke.timestamps.tolist(), size=stroke.size,
-                scale=stroke.scale, color=stroke.color, seed=stroke.seed,
-                point_colors=stroke.colors if stroke.has_point_colors else None,
-            )
+            return self._replay(brush, *args, **options)
         except (ArithmeticError, AssertionError, LookupError, ValueError) as e:
-            # One awkward stroke shouldn't lose the whole sketch
-            print(f"Open Brush: {brush.durable_name} couldn't draw a stroke with {len(stroke.positions)} points: {e!r}")
+            self._report(stroke, brush, repr(e))
             return None
+        finally:
+            if collecting:
+                gc.enable()
+
+    def build_all(self, strokes):
+        """Yields each (stroke, brush)'s MeshData or None in order, using several CPU cores for big sketches.
+
+        Also yields WAITING now and then if the next one isn't ready, so that Blender can stay responsive.
+        """
+        pool = parallel_strokes.start(self._package, [self._job(*item) for item in strokes])
+        if pool is None:
+            for item in strokes:
+                yield self.build(*item)
+            return
+        try:
+            for i, (stroke, brush) in enumerate(strokes):
+                while not pool.wait(i, timeout=0.05):
+                    yield WAITING
+                built, mesh = pool.take(i)
+                if not built:
+                    mesh = self.build(stroke, brush)
+                elif isinstance(mesh, str):
+                    self._report(stroke, brush, mesh)
+                    mesh = None
+                yield mesh
+        finally:
+            pool.close()
+
+    @staticmethod
+    def _report(stroke, brush, error):
+        # One awkward stroke shouldn't lose the whole sketch
+        print(f"Open Brush: {brush.durable_name} couldn't draw a stroke with {len(stroke.positions)} points: {error}")
 
 
 def _to_linear(srgb) -> np.ndarray:
@@ -236,24 +281,29 @@ def create_meshes(context, name, layers, library, timing=None, open_brush=False,
     empty_count = substitute_count = done = 0
     total = max(1, sum(len(layer.strokes) for layer in layers))
     built = []
-    for layer in layers:
-        builders = {}
-        for stroke in layer.strokes:
-            brush, brush_name, substitute = _describe(library, stroke.brush_guid)
-            guid = brush.brush_guid if brush and not substitute else stroke.brush_guid
-            builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), guid))
-            if brush is None:
-                builder.add_quill(stroke)
-            else:
-                mesh_data = library.build(stroke, brush)
-                if mesh_data is None:
-                    empty_count += 1
+    brushes = {guid: _describe(library, guid) for guid in {s.brush_guid for layer in layers for s in layer.strokes}}
+    meshes = library.build_all([(stroke, brushes[stroke.brush_guid][0]) for layer in layers for stroke in layer.strokes
+                                if brushes[stroke.brush_guid][0] is not None])
+    with contextlib.closing(meshes):  # Stops any background work if the import is cancelled
+        for layer in layers:
+            builders = {}
+            for stroke in layer.strokes:
+                brush, brush_name, substitute = brushes[stroke.brush_guid]
+                guid = brush.brush_guid if brush and not substitute else stroke.brush_guid
+                builder, _ = builders.setdefault(brush_name, (_MeshBuilder(layer, timing), guid))
+                if brush is None:
+                    builder.add_quill(stroke)
                 else:
-                    builder.add_mesh_data(mesh_data, stroke)
-                    substitute_count += substitute
-            done += 1
-            yield done / total
-        built.append((layer, builders))
+                    while (mesh_data := next(meshes)) is WAITING:
+                        yield done / total
+                    if mesh_data is None:
+                        empty_count += 1
+                    else:
+                        builder.add_mesh_data(mesh_data, stroke)
+                        substitute_count += substitute
+                done += 1
+                yield done / total
+            built.append((layer, builders))
 
     root = target
     if root is None:

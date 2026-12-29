@@ -4,6 +4,7 @@
 |---|---|
 | `live_painting/` | Receives strokes from Open Brush |
 | `open_brush_materials/` | The brushes as Blender materials. It doesn't depend on the rest of the add-on |
+| `parallel_strokes.py`, `stroke_worker.py` | Build a big sketch's strokes in several background copies of Blender's Python |
 | `shared/` | A copy of `tilt.py` from [open-brush-python-tools](https://github.com/icosa-foundation/open-brush-python-tools) |
 
 Edit `tilt.py` in open-brush-python-tools, commit, then run `python tools/sync_shared.py`. Use `--check` to see if

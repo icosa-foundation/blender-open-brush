@@ -438,6 +438,93 @@ class MeshImportTest(ImportTestCase):
         widths = sorted(c.data.splines[0].points[0].radius * c.data.bevel_depth for c in root.children)
         self.assertVector(widths, [0.025, 0.05])
 
+    @staticmethod
+    def geometry(meshes):
+        result = {}
+        for name, ob in meshes.items():
+            for attribute in ob.data.attributes:
+                field, size = {'FLOAT_VECTOR': ("vector", 3), 'FLOAT2': ("vector", 2), 'FLOAT_COLOR': ("color", 4),
+                               'INT': ("value", 1)}.get(attribute.data_type, (None, 0))
+                if field:
+                    values = np.empty(len(attribute.data) * size, np.float32)
+                    attribute.data.foreach_get(field, values)
+                    result[name, attribute.name] = values.tobytes()
+        return result
+
+    def write_strokes_for_workers(self):
+        """Enough strokes with different brushes, including one that makes nothing and a Quill one."""
+        nowhere = [((0, 0, 0), IDENTITY, 1)] * 2
+        strokes = [stroke(i % 6, line((0, R, 0, R), count=12 + i % 5), size=0.1 + i / 50) for i in range(48)]
+        write_tilt(self.path, strokes + [stroke(0, nowhere)])
+        parallel = addon.brush_meshes.parallel_strokes
+        for name, value in (("MIN_POINTS", 0), ("POINTS_PER_WORKER", 200), ("POINTS_PER_BATCH", 60)):
+            patch = mock.patch.object(parallel, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.pools = []
+        start = parallel.start
+
+        def record(*args):
+            self.pools.append(start(*args))
+            return self.pools[-1]
+
+        patch = mock.patch.object(parallel, "start", record)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return parallel
+
+    def import_geometry(self):
+        result = addon.import_tilt(bpy.context, self.path, as_mesh=True)
+        meshes = {ob.name.partition('.')[0]: ob for ob in result.object.children}
+        return self.geometry(meshes), result.stroke_count, result.skipped_count, result.substitute_count
+
+    def test_workers_make_the_same_meshes(self):
+        parallel = self.write_strokes_for_workers()
+        with mock.patch.object(parallel, "MIN_POINTS", 10 ** 9):
+            expected = self.import_geometry()
+        self.assertEqual(self.pools, [None])
+        self.assertTrue(expected[0])
+        with mock.patch.object(addon.brush_meshes.BrushLibrary, "build", side_effect=AssertionError("Not in a worker")):
+            self.assertEqual(self.import_geometry(), expected)
+        self.assertGreater(len(self.pools[1]._processes), 1)
+        self.assertTrue(all(p.returncode is not None for p in self.pools[1]._processes))
+
+        # Without any workers, or when they stop part way, the strokes are still built
+        for name, python in (("missing", str(ROOT / "no-such-python")), ("broken", parallel.find_python())):
+            with self.subTest(name), mock.patch.object(parallel, "find_python", return_value=python), \
+                    mock.patch.object(parallel, "WORKER", ROOT / "no-such-worker.py"):
+                self.assertEqual(self.import_geometry(), expected)
+        with mock.patch.object(parallel, "find_python", return_value=None):
+            self.assertEqual(self.import_geometry(), expected)
+        self.assertIsNone(self.pools[-1])
+
+    def test_worker_that_stops_part_way(self):
+        parallel = self.write_strokes_for_workers()
+        with mock.patch.object(parallel, "MIN_POINTS", 10 ** 9):
+            expected = self.import_geometry()
+        take = parallel.ParallelStrokes.take
+
+        def stop_then_take(pool, index):
+            if index == 5:
+                for process in pool._processes:
+                    process.kill()
+            return take(pool, index)
+
+        with mock.patch.object(parallel.ParallelStrokes, "take", stop_then_take):
+            self.assertEqual(self.import_geometry(), expected)
+
+    def test_cancelling_stops_workers(self):
+        self.write_strokes_for_workers()
+        objects = len(bpy.data.objects)
+        steps = addon.importer.import_tilt_steps(bpy.context, self.path, as_mesh=True)
+        next(steps)
+        steps.close()
+        pool, = self.pools
+        self.assertTrue(pool._processes)
+        self.assertTrue(all(p.returncode is not None for p in pool._processes))
+        self.assertFalse(any(thread.is_alive() for thread in pool._threads))
+        self.assertEqual(len(bpy.data.objects), objects)
+
     def test_missing_wgpu_does_not_partially_import(self):
         write_tilt(self.path, [stroke(0, line())])
         before = len(bpy.data.objects), bpy.context.scene.render.engine

@@ -25,7 +25,8 @@ _SWAP = [0, 2, 1]
 def find_render_engine_package():
     """Name of the enabled Open Brush Render Engine add-on's Python package, or None."""
     for cls in bpy.types.RenderEngine.__subclasses__():
-        if getattr(cls, 'bl_idname', None) == RENDER_ENGINE:
+        # Python can keep the class after the add-on is disabled
+        if getattr(cls, 'bl_idname', None) == RENDER_ENGINE and cls.is_registered:
             return cls.__module__.rpartition('.')[0]
     return None
 

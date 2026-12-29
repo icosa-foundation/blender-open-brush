@@ -129,6 +129,7 @@ _MATERIAL_SOURCES = {
     'world_position': lambda w: _y_up(w, _geometry(w).outputs['Position']),
     'view_position': lambda w: _to_view(w, _geometry(w).outputs['Position'], 'POINT'),
     'view_normal': _view_normal,
+    'facing_normal': lambda w: _y_up(w, _geometry(w).outputs['Normal']),
     'face_view_position': lambda w: _to_view(w, _geometry(w).outputs['True Normal'], 'NORMAL'),
     'face_world_position': lambda w: _y_up(w, _geometry(w).outputs['True Normal']),
 }

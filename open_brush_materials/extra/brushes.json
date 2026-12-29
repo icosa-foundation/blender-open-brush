@@ -1,4 +1,8 @@
 {
+ "DiamondHull": {
+  "like": "DiamondHull",
+  "fragment": "DiamondHull-fragment.glsl"
+ },
  "Dark": {
   "guids": [
    "61820308-bae0-48d4-8288-a7d4e6734d2f"

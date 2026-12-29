@@ -71,7 +71,7 @@ These differ from Open Brush:
 | `nodes.py`, `build.py` | Make the nodes in Blender |
 | `glow.py` | Sets up the compositor |
 | `data/` | Shaders, textures and settings copied from three-icosa |
-| `extra/` | Brushes that three-icosa doesn't have |
+| `extra/` | Brushes that three-icosa doesn't have, or has an older version of |
 
 To update `data/`, with a copy of three-icosa next to this repo:
 

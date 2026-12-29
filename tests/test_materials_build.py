@@ -168,6 +168,24 @@ class BuildTest(unittest.TestCase):
                 for actual, value in zip(self.render(engine=engine)[4][4][:3], expected):
                     self.assertAlmostEqual(actual, value, delta=0.02)
 
+    def test_diamond(self):
+        """Almost clear face on, and bright where it's nearly edge on."""
+        scene = bpy.context.scene
+        self.addCleanup(setattr, scene, 'world', scene.world)
+        scene.world = bpy.data.worlds.new("Black")
+        scene.world.use_nodes = True
+        scene.world.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
+        for name in ("DiamondHull", "DiamondMembrane"):
+            for engine in ('CYCLES', 'BLENDER_EEVEE' if bpy.app.version >= (5, 0, 0) else 'BLENDER_EEVEE_NEXT'):
+                with self.subTest(name=name, engine=engine):
+                    ob = square()
+                    ob.scale = (100, 100, 100)
+                    self.assertTrue(build.apply_brush(ob, name))
+                    self.assertLess(max(self.render(engine=engine)[4][4][:3]), 0.1)
+                    ob.rotation_euler.x = 1.5
+                    self.assertGreater(max(self.render(engine=engine)[4][4][:3]), 0.9)
+                    bpy.data.objects.remove(ob)
+
     def test_color(self):
         """An unlit brush shows exactly the color that was painted."""
         painted = (0.2, 0.5, 0.8)

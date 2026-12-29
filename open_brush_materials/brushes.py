@@ -12,7 +12,7 @@ from .expr import ONE, ZERO, const, inputs, make, split_lit, symbol
 from .glsl import DISCARDED, Shader, Value, matrix, scalar, vector
 
 DATA = Path(__file__).parent / "data"
-EXTRA = Path(__file__).parent / "extra"  # Brushes that three-icosa doesn't have
+EXTRA = Path(__file__).parent / "extra"  # Brushes that three-icosa doesn't have, or has an older version of
 
 # Color channels are display values (sRGB), which is what Open Brush works in.
 # `alpha` is how much of what's behind is hidden. `opacity` only scales the light a brush adds.
@@ -245,6 +245,7 @@ def compile_surface(name) -> Surface:
         'v_worldPos': _symbols('world_position', 3),
         'v_normal': _symbols('view_normal', 3),
         'v_worldNormal': _symbols('view_normal', 3),
+        'v_facingNormal': _symbols('facing_normal', 3),
         'gl_FrontFacing': Value('bool', [symbol('front')]),
         'f_fog_coord': scalar(0),
     })

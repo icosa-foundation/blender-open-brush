@@ -1,7 +1,7 @@
 """Creates meshes with Open Brush's real brush shapes from a sketch.
 
 The shapes come from the Open Brush Render Engine add-on
-(https://github.com/n1ckfg/open_brush_blender), which has to be enabled.
+(https://github.com/andybak/open_brush_blender), which has to be enabled.
 """
 
 import importlib

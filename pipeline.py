@@ -33,13 +33,13 @@ class MeshesUnavailable(Exception):
 def mesh_library():
     package = find_render_engine_package()
     if package is None:
-        raise MeshesUnavailable("Importing as meshes needs the Open Brush Render Engine add-on to be enabled")
+        raise MeshesUnavailable("Mesh needs the Open Brush Render Engine add-on")
     try:
         return BrushLibrary(package)
     except ModuleNotFoundError as e:
         if e.name != package + ".openbrush.replay":
             raise
-        raise MeshesUnavailable("Update the Open Brush Render Engine add-on to support stroke replay") from e
+        raise MeshesUnavailable("This version of the Open Brush Render Engine add-on can't make meshes. Install the one from the Open Brush add-on's guide") from e
 
 
 def _curves(context, name, layers, target):

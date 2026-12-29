@@ -333,7 +333,12 @@ class HTTP_LISTENER_OT_toggle(bpy.types.Operator):
 
         if prefs.connection_mode == 'HTTP_LISTENER':
             if httpd is None:
-                start_http_server(prefs.listener_port)
+                try:
+                    start_http_server(prefs.listener_port)
+                except OSError as e:
+                    self.report({'ERROR'}, f"Couldn't use port {prefs.listener_port}. Choose another Listener Port "
+                                           f"in the add-on's preferences ({e.strerror})")
+                    return {'CANCELLED'}
                 self.report({'INFO'}, f"HTTP Listener started on port {prefs.listener_port}")
             else:
                 stop_http_server()
@@ -461,9 +466,11 @@ class HTTP_LISTENER_PT_panel(bpy.types.Panel):
         if settings.stroke_type == 'MESH' and engine == EEVEE:
             layout.prop(settings, "additive_boost", slider=True)
         problem = configuration_error(context)
-        error = problem or settings.last_error
-        if error:
-            layout.label(text=error, icon='ERROR')
+        if problem:
+            from .. import draw_engine_error
+            draw_engine_error(layout, settings.stroke_type, engine)
+        elif settings.last_error:
+            layout.label(text=settings.last_error, icon='ERROR')
 
         layout.separator()
 

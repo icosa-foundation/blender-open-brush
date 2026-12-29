@@ -19,14 +19,28 @@ from .shared.tilt import BadTilt
 from .steps import run_steps
 
 
+INSTALL_GUIDE = "https://github.com/icosa-foundation/blender-open-brush#install"
+
+
 def engine_error(geometry, engine):
     if (geometry == 'MESH' or engine == RENDER_ENGINE) and not find_render_engine_package():
-        return "Enable the Open Brush Render Engine add-on"
+        return "Needs the Open Brush Render Engine add-on"
     if engine == RENDER_ENGINE and not _has_wgpu():
-        return "Install wgpu in the Open Brush Render Engine preferences"
+        return "Open Brush Render Engine is missing GPU support"
     if engine == 'CYCLES' and not hasattr(bpy.context.scene, "cycles"):
         return "Enable the Cycles render engine"
     return ""
+
+
+def draw_engine_error(layout, geometry, engine):
+    """Say what's missing and link to how to install it. Returns whether anything was."""
+    error = engine_error(geometry, engine)
+    if error:
+        col = layout.column(align=True)
+        col.label(text=error, icon='ERROR')
+        if engine != 'CYCLES' or not find_render_engine_package():
+            col.operator("wm.url_open", text="How to Install", icon='URL').url = INSTALL_GUIDE
+    return bool(error)
 
 
 def _has_wgpu():
@@ -138,9 +152,7 @@ class TiltOptions:
         layout.prop(self, "import_as")
         layout.prop(self, "render_engine")
         open_brush = self._engine(context) == RENDER_ENGINE
-        error = engine_error(self.import_as, self._engine(context))
-        if error:
-            layout.label(text=error, icon='ERROR')
+        draw_engine_error(layout, self.import_as, self._engine(context))
         if self.import_as != 'MESH' and not open_brush:
             note = layout.column(align=True)
             note.label(text="Flat strokes only.", icon='INFO')
